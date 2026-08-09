@@ -60,26 +60,26 @@ export default function ChatApp() {
 
   if (!inRoom) {
     return (
-      <div className="min-h-[100dvh] bg-gray-950 flex flex-col p-4 sm:p-6 text-gray-100 font-sans relative">
+      <div className="min-h-[100dvh] w-full max-w-full overflow-x-hidden bg-gray-950 flex flex-col p-4 sm:p-6 pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.75rem))] pt-[max(0.75rem,calc(env(safe-area-inset-top)+0.5rem))] text-gray-100 font-sans relative">
         {/* Top Branding */}
-        <div className="w-full max-w-6xl mx-auto flex items-center justify-between py-4 sm:py-6 mb-4 sm:mb-8">
+        <div className="w-full max-w-6xl mx-auto flex items-center justify-between py-3 sm:py-6 mb-3 sm:mb-8">
           <div className="flex items-center gap-3">
             <Image
               src="/logo.png"
               alt="ChatU Logo"
               width={48}
               height={48}
-              className="w-12 h-12 rounded-xl object-contain bg-en-50 border border-indigo-500/20 p-1"
+              className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl object-contain bg-en-50 border border-indigo-500/20 p-1 shrink-0"
             />
-            <h1 className="text-2xl font-bold tracking-tight">ChatU</h1>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">ChatU</h1>
           </div>
         </div>
 
-        <div className="w-full max-w-6xl mx-auto flex-1 flex flex-col">
+        <div className="w-full max-w-6xl mx-auto flex-1 flex flex-col min-w-0">
           {loginError && (
-            <div className="mb-6 p-4 bg-rose-500/10 border border-rose-500/50 rounded-xl flex items-start gap-3 w-full max-w-md mx-auto">
+            <div className="mb-4 sm:mb-6 p-3.5 sm:p-4 bg-rose-500/10 border border-rose-500/50 rounded-xl flex items-start gap-3 w-full max-w-md mx-auto">
               <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-              <p className="text-sm text-rose-200">{loginError}</p>
+              <p className="text-xs sm:text-sm text-rose-200">{loginError}</p>
             </div>
           )}
 
@@ -91,10 +91,10 @@ export default function ChatApp() {
               onJoinNewRoomClick={() => setShowForm(true)}
             />
           ) : (
-            <div className="flex-1 flex flex-col items-center justify-center mt-[-10vh]">
-              <div className="w-full max-w-md p-8 bg-gray-900/50 backdrop-blur-xl border border-gray-800 rounded-3xl shadow-2xl">
-                <h2 className="text-2xl font-bold text-center mb-2 text-gray-100">Welcome</h2>
-                <p className="text-gray-400 text-center mb-8 text-sm">Join a real-time room to start chatting</p>
+            <div className="flex-1 flex flex-col items-center justify-center sm:mt-[-10vh] py-4">
+              <div className="w-full max-w-md p-6 sm:p-8 bg-gray-900/60 backdrop-blur-xl border border-gray-800 rounded-3xl shadow-2xl">
+                <h2 className="text-2xl font-bold text-center mb-1.5 text-gray-100">Welcome</h2>
+                <p className="text-gray-400 text-center mb-6 sm:mb-8 text-xs sm:text-sm">Join a real-time room to start chatting</p>
 
                 <JoinRoomForm
                   initialUsername={session?.username ?? ""}
@@ -118,8 +118,8 @@ export default function ChatApp() {
   }
 
   return (
-    <div className="h-[100dvh] w-full bg-gray-950 flex justify-center font-sans overflow-hidden">
-      <div className="w-full max-w-6xl h-full flex flex-col bg-gray-900/40 relative sm:border-x sm:border-gray-800/50 shadow-2xl">
+    <div className="h-[100dvh] max-h-[100dvh] w-full max-w-full bg-gray-950 flex justify-center font-sans overflow-hidden">
+      <div className="w-full max-w-6xl h-full flex flex-col bg-gray-900/40 relative sm:border-x sm:border-gray-800/50 shadow-2xl overflow-hidden min-w-0">
         <ChatHeader
           roomId={session?.roomId ?? ""}
           username={session?.username ?? ""}

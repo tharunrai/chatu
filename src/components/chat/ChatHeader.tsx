@@ -45,10 +45,10 @@ export default function ChatHeader({
   };
 
   return (
-    <header className="px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-800 bg-gray-900/80 flex items-center justify-between">
-      <div className="flex items-center gap-3">
+    <header className="px-3 sm:px-6 py-2.5 sm:py-4 pt-[max(0.625rem,calc(env(safe-area-inset-top)+0.5rem))] border-b border-gray-800 bg-gray-900/90 backdrop-blur-md flex items-center justify-between w-full max-w-full min-w-0 z-20">
+      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
         {/* Room Shapes Avatar */}
-        <div className="w-10 h-10 rounded-xl overflow-hidden bg-gray-800 border border-gray-700/80 shrink-0">
+        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden bg-gray-800 border border-gray-700/80 shrink-0">
           <Image
             src={`https://api.dicebear.com/10.x/shape-grid/svg?seed=${encodeURIComponent(roomId)}`}
             alt={roomId}
@@ -59,23 +59,23 @@ export default function ChatHeader({
           />
         </div>
 
-        <div className="flex flex-col">
-          <h2 className="font-semibold text-gray-100 flex items-center gap-2">
-            <span>Room: {roomId}</span>
+        <div className="flex flex-col min-w-0">
+          <h2 className="font-semibold text-gray-100 flex items-center gap-2 min-w-0">
+            <span className="truncate max-w-[130px] sm:max-w-xs md:max-w-md">Room: {roomId}</span>
           </h2>
           {typingUsers.size > 0 ? (
-            <div className="flex items-center gap-1.5">
-              <div className="flex gap-0.5 mt-1">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <div className="flex gap-0.5 mt-1 shrink-0">
                 <span className="w-1 h-1 bg-indigo-400 rounded-full animate-bounce [animation-delay:-0.3s]"></span>
                 <span className="w-1 h-1 bg-indigo-400 rounded-full animate-bounce [animation-delay:-0.15s]"></span>
                 <span className="w-1 h-1 bg-indigo-400 rounded-full animate-bounce"></span>
               </div>
-              <span className="text-xs font-medium text-indigo-400">{getTypingText()}</span>
+              <span className="text-xs font-medium text-indigo-400 truncate max-w-[140px] sm:max-w-xs">{getTypingText()}</span>
             </div>
           ) : (
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <div className={`w-1.5 h-1.5 rounded-full ${isConnected ? "bg-emerald-500" : "bg-rose-500"}`}></div>
-              <span className="text-xs text-gray-400">
+            <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+              <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${isConnected ? "bg-emerald-500" : "bg-rose-500"}`}></div>
+              <span className="text-xs text-gray-400 truncate">
                 {isConnected ? `${activeUsers.length} members` : "Connecting..."}
               </span>
             </div>

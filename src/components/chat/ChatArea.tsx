@@ -35,12 +35,12 @@ export default function ChatArea({
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 relative">
+    <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 space-y-3 sm:space-y-4 relative w-full min-w-0 overscroll-contain">
       {messages.map((msg) => {
         if (msg.username === "System") {
           return (
-            <div key={msg.id} className="flex justify-center my-4">
-              <span className="text-xs text-gray-500 bg-gray-950/50 px-3 py-1 rounded-full border border-gray-800">
+            <div key={msg.id} className="flex justify-center my-3 sm:my-4 w-full min-w-0">
+              <span className="text-xs text-gray-500 bg-gray-950/60 px-3 py-1 rounded-full border border-gray-800 max-w-[90%] text-center break-words [overflow-wrap:anywhere] [word-break:break-word]">
                 {msg.text}
               </span>
             </div>
@@ -50,34 +50,34 @@ export default function ChatArea({
         return (
           <div
             key={msg.id}
-            className={`flex items-start gap-2.5 group ${msg.isSelf ? "justify-end" : "justify-start"}`}
+            className={`flex items-start gap-2 sm:gap-2.5 group w-full min-w-0 ${msg.isSelf ? "justify-end" : "justify-start"}`}
           >
             {!msg.isSelf && (
-              <div className="shrink-0 mt-5">
+              <div className="shrink-0 mt-3.5 sm:mt-5">
                 <Image
                   src={`https://api.dicebear.com/10.x/notionists/svg?seed=${encodeURIComponent(msg.username)}`}
                   alt={msg.username}
                   width={40}
                   height={40}
                   unoptimized
-                  className="w-10 h-10 rounded-full bg-gray-800 border border-gray-700/80 object-cover"
+                  className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-gray-800 border border-gray-700/80 object-cover"
                 />
               </div>
             )}
             <div
-              className={`flex flex-col max-w-[85%] sm:max-w-[75%] md:max-w-[60%] ${
+              className={`flex flex-col max-w-[88%] sm:max-w-[75%] md:max-w-[60%] min-w-0 ${
                 msg.isSelf ? "items-end" : "items-start"
               }`}
             >
-              <div className="flex items-center gap-2 mb-1 px-1">
-                <span className="text-xs text-gray-500">{msg.username}</span>
-                {/* Dedicated Reply Button */}
+              <div className="flex items-center gap-1.5 sm:gap-2 mb-1 px-1 max-w-full min-w-0">
+                <span className="text-xs text-gray-500 truncate max-w-[120px]">{msg.username}</span>
+                {/* Dedicated Reply Button (Touch-optimized for mobile) */}
                 {onReplyToMessage && (
                   <button
                     type="button"
                     onClick={() => onReplyToMessage(msg)}
                     title="Reply to message"
-                    className="p-1 text-gray-500 hover:text-indigo-400 active:text-indigo-300 opacity-80 sm:opacity-0 group-hover:opacity-100 transition-opacity rounded-md hover:bg-gray-800/60 active:scale-95 touch-manipulation"
+                    className="p-1 text-gray-500 hover:text-indigo-400 active:text-indigo-300 opacity-90 sm:opacity-0 group-hover:opacity-100 transition-opacity rounded-md hover:bg-gray-800/60 active:scale-90 touch-manipulation shrink-0"
                   >
                     <CornerUpLeft className="w-3.5 h-3.5" />
                   </button>
@@ -87,25 +87,34 @@ export default function ChatArea({
               <div
                 onDoubleClick={() => onReplyToMessage?.(msg)}
                 title="Double-click or tap arrow to reply"
-                className={`p-3.5 rounded-2xl select-none transition-all hover:brightness-110 active:scale-[0.99] ${
+                className={`p-3 sm:p-3.5 rounded-2xl transition-all hover:brightness-110 active:scale-[0.99] max-w-full min-w-0 overflow-hidden ${
                   msg.isSelf
                     ? "bg-indigo-600 text-white rounded-tr-sm"
                     : "bg-gray-800 text-gray-100 rounded-tl-sm border border-gray-700/50"
                 }`}
               >
-                {/* Reply Context Block */}
+                {/* WhatsApp-Style Reply Box */}
                 {msg.replyTo && (
                   <div
-                    className={`text-xs mb-2 px-2.5 py-1.5 rounded-lg border-l-2 text-left truncate max-w-full ${
+                    className={`text-xs mb-2.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg border-l-[3.5px] text-left max-w-full min-w-0 overflow-hidden ${
                       msg.isSelf
-                        ? "bg-indigo-700/50 border-indigo-300 text-indigo-200"
-                        : "bg-gray-900/60 border-indigo-500 text-gray-400"
+                        ? "bg-black/25 border-indigo-200 text-indigo-100"
+                        : "bg-gray-950/60 border-indigo-400 text-gray-300"
                     }`}
                   >
-                    <span className="font-semibold block text-[10px] uppercase tracking-wider mb-0.5">
-                      Replying to {msg.replyTo.username}
-                    </span>
-                    {msg.replyTo.text}
+                    <div className="flex items-center gap-1.5 mb-1">
+                      <CornerUpLeft className={`w-3 h-3 ${msg.isSelf ? "text-indigo-200" : "text-indigo-400"} shrink-0`} />
+                      <span className={`font-semibold text-[11px] truncate tracking-wide ${
+                        msg.isSelf ? "text-indigo-100" : "text-indigo-400"
+                      }`}>
+                        {msg.replyTo.username}
+                      </span>
+                    </div>
+                    <p className={`text-xs leading-snug line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:break-word] ${
+                      msg.isSelf ? "text-indigo-100/90" : "text-gray-300"
+                    }`}>
+                      {msg.replyTo.text || "📷 Photo"}
+                    </p>
                   </div>
                 )}
 
@@ -171,7 +180,9 @@ export default function ChatArea({
 
                 {/* Message Text Caption */}
                 {msg.text && (
-                  <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">{msg.text}</p>
+                  <p className="text-sm leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] [word-break:break-word] max-w-full">
+                    {msg.text}
+                  </p>
                 )}
               </div>
 
@@ -183,14 +194,14 @@ export default function ChatArea({
               </span>
             </div>
             {msg.isSelf && (
-              <div className="shrink-0 mt-5">
+              <div className="shrink-0 mt-3.5 sm:mt-5">
                 <Image
                   src={`https://api.dicebear.com/10.x/notionists/svg?seed=${encodeURIComponent(msg.username)}`}
                   alt={msg.username}
                   width={40}
                   height={40}
                   unoptimized
-                  className="w-10 h-10 rounded-full bg-indigo-950 border border-indigo-500/50 object-cover"
+                  className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-indigo-950 border border-indigo-500/50 object-cover"
                 />
               </div>
             )}
@@ -203,16 +214,16 @@ export default function ChatArea({
       {/* Fullscreen Lightbox Modal */}
       {activeLightboxMessage && activeLightboxMessage.url && (
         <div
-          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
           onClick={handleCloseLightbox}
         >
           <button
             type="button"
             onClick={handleCloseLightbox}
-            className="absolute top-4 right-4 text-gray-400 hover:text-white p-2.5 bg-gray-900/80 hover:bg-gray-800 rounded-full transition-colors z-50 flex items-center gap-1 text-xs"
+            className="absolute top-3 right-3 sm:top-4 sm:right-4 text-gray-400 hover:text-white p-2.5 sm:p-3 bg-gray-900/90 hover:bg-gray-800 rounded-full transition-colors z-50 flex items-center gap-1 text-xs active:scale-95 touch-manipulation"
             title="Close image"
           >
-            <X className="w-6 h-6" />
+            <X className="w-5 h-5 sm:w-6 sm:h-6" />
           </button>
 
           <div
