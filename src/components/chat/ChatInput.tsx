@@ -330,7 +330,7 @@ export default function ChatInput({
   const canSubmit = (Boolean(inputText.trim()) || Boolean(selectedImage)) && !isProcessing;
 
   return (
-    <div className="mx-2 sm:mx-4 mb-[max(0.5rem,calc(env(safe-area-inset-bottom)+0.25rem))] mt-1 p-2.5 sm:p-3.5 clay !rounded-[1.75rem] relative max-w-full min-w-0 z-20">
+    <div className="mx-2 sm:mx-4 mb-[max(0.5rem,calc(env(safe-area-inset-bottom)+0.25rem))] mt-1 p-2.5 sm:p-3.5 clay !rounded-xl relative max-w-full min-w-0 z-20">
       {/* Input Error Banner */}
       {inputError && (
         <div className="mb-2 text-xs font-semibold text-[#ff9db3] bg-[#4a2132] rounded-xl p-2.5 flex items-center justify-between min-w-0">
@@ -533,7 +533,7 @@ export default function ChatInput({
               ? "Add a caption..."
               : "Message or /video-call, /voice-call, /whisper..."
           }
-          className="flex-1 min-w-0 field rounded-2xl px-4 sm:px-5 py-3 text-[16px] sm:text-sm"
+          className="flex-1 min-w-0 field rounded-lg px-4 sm:px-5 py-3 text-[16px] sm:text-sm"
         />
 
         <button

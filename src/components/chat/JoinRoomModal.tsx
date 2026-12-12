@@ -9,6 +9,7 @@ interface JoinRoomModalProps {
   initialUsername?: string;
   initialRoomId?: string;
   errorMessage?: string;
+  isLoading?: boolean;
 }
 
 export default function JoinRoomModal({
@@ -18,6 +19,7 @@ export default function JoinRoomModal({
   initialUsername = "",
   initialRoomId = "",
   errorMessage = "",
+  isLoading = false,
 }: JoinRoomModalProps) {
   if (!isOpen) return null;
 
@@ -50,6 +52,7 @@ export default function JoinRoomModal({
           initialUsername={initialUsername}
           initialRoomId={initialRoomId}
           onJoin={onJoin}
+          isLoading={isLoading}
         />
       </div>
     </div>

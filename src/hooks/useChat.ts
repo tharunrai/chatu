@@ -43,11 +43,14 @@ export interface ChatState {
   typingUsers: Set<string>;
   replyTo: Message | null;
   loginError: string;
+  isJoining: boolean;
+  isSubscribed: boolean;
   pusherClient: Pusher | null;
 }
 
 type ChatAction =
   | { type: "SET_PUSHER_CLIENT"; client: Pusher | null }
+  | { type: "SUBSCRIBING" }
   | { type: "SUBSCRIPTION_SUCCEEDED"; users: string[]; systemMessage: Message }
   | { type: "SUBSCRIPTION_ERROR"; error: string }
   | { type: "MEMBER_ADDED"; username: string; systemMessage: Message }
@@ -73,6 +76,8 @@ const initialState: ChatState = {
   typingUsers: new Set(),
   replyTo: null,
   loginError: "",
+  isJoining: false,
+  isSubscribed: false,
   pusherClient: null,
 };
 
@@ -91,9 +96,19 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     case "SET_PUSHER_CLIENT":
       return { ...state, pusherClient: action.client };
 
+    case "SUBSCRIBING":
+      return {
+        ...state,
+        isJoining: true,
+        isSubscribed: false,
+        loginError: "",
+      };
+
     case "SUBSCRIPTION_SUCCEEDED":
       return {
         ...state,
+        isJoining: false,
+        isSubscribed: true,
         loginError: "",
         users: action.users,
         messages: [...state.messages, action.systemMessage],
@@ -102,6 +117,8 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     case "SUBSCRIPTION_ERROR":
       return {
         ...state,
+        isJoining: false,
+        isSubscribed: false,
         loginError: action.error,
         pusherClient: null,
       };
@@ -277,6 +294,8 @@ export function useChat(
       dispatch({ type: "SUBSCRIPTION_ERROR", error: "Missing Pusher configuration." });
       return;
     }
+
+    dispatch({ type: "SUBSCRIBING" });
 
     const pusher = new Pusher(pusherKey, {
       cluster: pusherCluster,
@@ -610,6 +629,8 @@ export function useChat(
     typingUsers: state.typingUsers,
     replyTo: state.replyTo,
     loginError: state.loginError,
+    isJoining: state.isJoining,
+    isSubscribed: state.isSubscribed,
     pusherClient: state.pusherClient,
     sendMessage,
     sendWhisper,

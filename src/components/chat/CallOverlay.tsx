@@ -34,6 +34,7 @@ interface CallOverlayProps {
   onEndCall: () => void;
   onToggleMute: () => void;
   onToggleCamera: () => void;
+  onMaximizedChange?: (maximized: boolean) => void;
 }
 
 function formatDuration(seconds: number): string {
@@ -100,19 +101,34 @@ export default function CallOverlay({
   onEndCall,
   onToggleMute,
   onToggleCamera,
+  onMaximizedChange,
 }: CallOverlayProps) {
   const [viewMode, setViewMode] = useState<"minimized" | "normal" | "maximized">("normal");
+
+  const updateViewMode = (
+    next:
+      | "minimized"
+      | "normal"
+      | "maximized"
+      | ((prev: "minimized" | "normal" | "maximized") => "minimized" | "normal" | "maximized")
+  ) => {
+    setViewMode((prev) => {
+      const resolved = typeof next === "function" ? next(prev) : next;
+      onMaximizedChange?.(resolved === "maximized");
+      return resolved;
+    });
+  };
 
   useEffect(() => {
     if (viewMode !== "maximized") return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setViewMode("normal");
+        updateViewMode("normal");
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [viewMode]);
+  });
 
   if (!callError && !incomingCall && !activeCall) {
     return null;
@@ -122,7 +138,13 @@ export default function CallOverlay({
   const isMaximized = viewMode === "maximized";
 
   return (
-    <div className="mx-2 sm:mx-4 mt-2 space-y-2 z-20 shrink-0">
+    <div
+      className={
+        isMaximized && activeCall
+          ? "mx-2 sm:mx-4 mt-2 mb-1 flex-1 min-h-0 flex flex-col gap-2 z-20"
+          : "mx-2 sm:mx-4 mt-2 space-y-2 z-20 shrink-0"
+      }
+    >
       {/* Call Error Banner */}
       {callError && (
         <div className="px-3.5 py-2.5 clay !rounded-2xl flex items-center justify-between gap-2 bg-[#4a2132] border-[#ff6b6b]/50 pop-in">
@@ -145,7 +167,7 @@ export default function CallOverlay({
 
       {/* Incoming Call Toast Banner */}
       {incomingCall && !activeCall && (
-        <div className="p-3 sm:p-4 clay !rounded-[1.5rem] flex flex-wrap items-center justify-between gap-3 pop-in border-[var(--mint)]">
+        <div className="p-3 sm:p-4 clay !rounded-xl flex flex-wrap items-center justify-between gap-3 pop-in border-[var(--mint)]">
           <div className="flex items-center gap-3 min-w-0">
             <div className="relative w-10 h-10 avatar overflow-hidden shrink-0">
               <Image
@@ -212,8 +234,8 @@ export default function CallOverlay({
         <div
           className={
             isMaximized
-              ? "fixed inset-0 z-50 bg-[var(--bg)]/95 backdrop-blur-md p-3 sm:p-6 flex flex-col pop-in"
-              : "clay !rounded-[1.5rem] p-3 sm:p-4 pop-in"
+              ? "clay !rounded-xl p-3 sm:p-4 pop-in flex-1 min-h-0 flex flex-col"
+              : "clay !rounded-xl p-3 sm:p-4 pop-in"
           }
         >
           {/* Keep remote audio playing for voice calls and minimized video calls */}
@@ -282,7 +304,7 @@ export default function CallOverlay({
               <button
                 type="button"
                 onClick={() =>
-                  setViewMode((prev) => (prev === "minimized" ? "normal" : "minimized"))
+                  updateViewMode((prev) => (prev === "minimized" ? "normal" : "minimized"))
                 }
                 title={isMinimized ? "Restore call view" : "Minimize call"}
                 aria-label={isMinimized ? "Restore call view" : "Minimize call"}
@@ -299,10 +321,10 @@ export default function CallOverlay({
               <button
                 type="button"
                 onClick={() =>
-                  setViewMode((prev) => (prev === "maximized" ? "normal" : "maximized"))
+                  updateViewMode((prev) => (prev === "maximized" ? "normal" : "maximized"))
                 }
-                title={isMaximized ? "Exit fullscreen" : "Maximize call"}
-                aria-label={isMaximized ? "Exit fullscreen" : "Maximize call"}
+                title={isMaximized ? "Restore chat view" : "Maximize to chatbox"}
+                aria-label={isMaximized ? "Restore chat view" : "Maximize to chatbox"}
                 className="p-2 btn-soft touch-manipulation"
               >
                 {isMaximized ? (
@@ -328,66 +350,146 @@ export default function CallOverlay({
             <div className={isMaximized ? "mt-4 flex-1 min-h-0 flex items-center justify-center" : "mt-3"}>
               {activeCall.callType === "video" ? (
                 <div
-                  className={`grid gap-3 w-full ${
-                    isMaximized ? "h-full max-w-6xl mx-auto auto-rows-fr" : ""
-                  } ${
-                    remotePeers.length === 0
-                      ? isMaximized
-                        ? "grid-cols-1 max-w-4xl"
-                        : "grid-cols-1 max-w-sm mx-auto"
-                      : remotePeers.length === 1
-                        ? "grid-cols-1 sm:grid-cols-2"
-                        : "grid-cols-2 sm:grid-cols-3"
+                  className={`relative w-full ${
+                    isMaximized ? "h-full max-w-6xl mx-auto" : ""
                   }`}
                 >
-                  {/* Remote Video Tiles */}
-                  {remotePeers.map((peer) => (
+                  {remotePeers.length === 1 ? (
+                    <>
+                      {/* 1-on-1 Main Stage: Remote Peer */}
+                      <div
+                        className={`relative rounded-xl overflow-hidden bg-[var(--field-bg)] border border-[var(--rim)] ${
+                          isMaximized
+                            ? "h-full w-full"
+                            : "aspect-video max-h-[340px] w-full mx-auto"
+                        }`}
+                      >
+                        <MediaStreamVideo
+                          stream={remotePeers[0].stream}
+                          className="w-full h-full object-contain"
+                        />
+                        <div className="absolute bottom-2 left-2 px-2.5 py-1 rounded-md bg-black/65 backdrop-blur-sm text-white text-[11px] font-bold flex items-center gap-1.5">
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              remotePeers[0].connectionState === "connected"
+                                ? "bg-[#4fe0b0]"
+                                : "bg-[#ffc83d] animate-pulse"
+                            }`}
+                          />
+                          <span>{remotePeers[0].username}</span>
+                        </div>
+                      </div>
+
+                      {/* 1-on-1 Floating Corner PiP: Local Video Preview */}
+                      <div
+                        className={`absolute bottom-2.5 right-2.5 z-10 aspect-video rounded-lg overflow-hidden bg-[var(--field-bg)] border border-[var(--purple)] shadow-lg ${
+                          isMaximized ? "w-28 sm:w-40 md:w-48" : "w-24 sm:w-32"
+                        }`}
+                      >
+                        {isCameraOff ? (
+                          <div className="w-full h-full flex flex-col items-center justify-center gap-1 text-[var(--ink-soft)]">
+                            <VideoOff className="w-4 h-4" />
+                            <span className="text-[10px] font-semibold">Off</span>
+                          </div>
+                        ) : (
+                          <MediaStreamVideo
+                            stream={localStream}
+                            muted
+                            mirrored
+                            className="w-full h-full object-contain"
+                          />
+                        )}
+                        <div className="absolute bottom-1 left-1.5 px-1.5 py-0.5 rounded bg-black/65 backdrop-blur-sm text-white text-[9px] sm:text-[10px] font-bold">
+                          You
+                        </div>
+                      </div>
+                    </>
+                  ) : remotePeers.length > 1 ? (
+                    /* Group Call (3+ people): Equal Grid for Everyone */
                     <div
-                      key={peer.username}
-                      className={`relative rounded-2xl overflow-hidden bg-[var(--field-bg)] border-2 border-[var(--rim)] ${
-                        isMaximized ? "min-h-[200px] h-full" : "aspect-video"
+                      className={`grid gap-2.5 w-full ${
+                        isMaximized ? "h-full auto-rows-fr" : ""
+                      } ${
+                        remotePeers.length + 1 <= 4
+                          ? "grid-cols-2"
+                          : "grid-cols-2 sm:grid-cols-3"
                       }`}
                     >
-                      <MediaStreamVideo
-                        stream={peer.stream}
-                        className="w-full h-full object-cover"
-                      />
-                      <div className="absolute bottom-2 left-2 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-sm text-white text-[11px] font-bold flex items-center gap-1.5">
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            peer.connectionState === "connected"
-                              ? "bg-[#4fe0b0]"
-                              : "bg-[#ffc83d] animate-pulse"
+                      {remotePeers.map((peer) => (
+                        <div
+                          key={peer.username}
+                          className={`relative rounded-xl overflow-hidden bg-[var(--field-bg)] border border-[var(--rim)] ${
+                            isMaximized ? "min-h-[160px] h-full" : "aspect-video"
                           }`}
-                        />
-                        <span>{peer.username}</span>
-                      </div>
-                    </div>
-                  ))}
+                        >
+                          <MediaStreamVideo
+                            stream={peer.stream}
+                            className="w-full h-full object-contain"
+                          />
+                          <div className="absolute bottom-2 left-2 px-2.5 py-1 rounded-md bg-black/65 backdrop-blur-sm text-white text-[11px] font-bold flex items-center gap-1.5">
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                peer.connectionState === "connected"
+                                  ? "bg-[#4fe0b0]"
+                                  : "bg-[#ffc83d] animate-pulse"
+                              }`}
+                            />
+                            <span>{peer.username}</span>
+                          </div>
+                        </div>
+                      ))}
 
-                  {/* Local Video Preview */}
-                  <div
-                    className={`relative rounded-2xl overflow-hidden bg-[var(--field-bg)] border-2 border-[var(--purple)] ${
-                      isMaximized ? "min-h-[200px] h-full" : "aspect-video"
-                    }`}
-                  >
-                    {isCameraOff ? (
-                      <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-[var(--ink-soft)]">
-                        <VideoOff className="w-6 h-6" />
-                        <span className="text-xs font-semibold">Camera Off</span>
+                      {/* Local Tile in Equal Grid */}
+                      <div
+                        className={`relative rounded-xl overflow-hidden bg-[var(--field-bg)] border border-[var(--purple)] ${
+                          isMaximized ? "min-h-[160px] h-full" : "aspect-video"
+                        }`}
+                      >
+                        {isCameraOff ? (
+                          <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-[var(--ink-soft)]">
+                            <VideoOff className="w-6 h-6" />
+                            <span className="text-xs font-semibold">Camera Off</span>
+                          </div>
+                        ) : (
+                          <MediaStreamVideo
+                            stream={localStream}
+                            muted
+                            mirrored
+                            className="w-full h-full object-contain"
+                          />
+                        )}
+                        <div className="absolute bottom-2 left-2 px-2.5 py-1 rounded-md bg-black/65 backdrop-blur-sm text-white text-[11px] font-bold">
+                          {username} (You)
+                        </div>
                       </div>
-                    ) : (
-                      <MediaStreamVideo
-                        stream={localStream}
-                        muted
-                        mirrored
-                        className="w-full h-full object-cover"
-                      />
-                    )}
-                    <div className="absolute bottom-2 left-2 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-sm text-white text-[11px] font-bold">
-                      {username} (You)
                     </div>
-                  </div>
+                  ) : (
+                    /* Waiting / Ringing: Center Local Preview */
+                    <div
+                      className={`relative rounded-xl overflow-hidden bg-[var(--field-bg)] border border-[var(--purple)] mx-auto ${
+                        isMaximized
+                          ? "h-full max-w-4xl w-full"
+                          : "aspect-video max-w-sm w-full"
+                      }`}
+                    >
+                      {isCameraOff ? (
+                        <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-[var(--ink-soft)]">
+                          <VideoOff className="w-6 h-6" />
+                          <span className="text-xs font-semibold">Camera Off</span>
+                        </div>
+                      ) : (
+                        <MediaStreamVideo
+                          stream={localStream}
+                          muted
+                          mirrored
+                          className="w-full h-full object-contain"
+                        />
+                      )}
+                      <div className="absolute bottom-2 left-2 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-sm text-white text-[11px] font-bold">
+                        {username} (You)
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 /* Voice Call Avatar Stage */

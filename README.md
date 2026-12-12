@@ -11,7 +11,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 
-**ChatU** is a high-performance, serverless real-time chat application built with **Next.js 16 (App Router)**, **React 19**, and **Pusher WebSockets**. It delivers ultra-low-latency messaging, client-side WebP image compression, chunked in-memory media streaming, ephemeral "View Once" media, live presence tracking, and contextual replies—all without maintaining persistent database state or complex WebSocket server infrastructure.
+**ChatU** is a high-performance, serverless real-time chat & P2P calling application built with **Next.js 16 (App Router)**, **React 19**, **Pusher WebSockets**, and **Native WebRTC**. It delivers ultra-low-latency messaging, P2P voice & video calls, silent `/whisper` messages, client-side WebP image compression, ephemeral "View Once" media, password-protected rooms, and contextual replies—all without maintaining persistent database state or complex WebSocket server infrastructure.
 
 [Key Features](#-key-features) • [System Architecture](#-system-architecture) • [Project Structure](#-project-structure) • [Pusher & API Specifications](#-pusher--api-specifications) • [Getting Started](#-getting-started) • [Configuration](#-configuration) • [Troubleshooting](#-troubleshooting)
 
@@ -67,6 +67,9 @@ Traditional real-time web chat systems often demand dedicated stateful WebSocket
 | Feature | Description |
 | :--- | :--- |
 | ⚡ **Real-Time Messaging** | Instant bidirectional message dispatch over encrypted Pusher WebSockets with sub-100ms latency. |
+| 📹 **P2P Voice & Video Calls** | Native WebRTC (`RTCPeerConnection`) calls signaled over Pusher with in-chat Call Request cards, `@all` late-joiner sync, auto-end on leave, and Minimize / Docked / Maximize (fullscreen) modes. |
+| ⌨️ **CLI Slash Commands** | Interactive `/` command palette supporting `/video-call [@all \| @user]`, `/voice-call [@all \| @user]`, and silent `/whisper @user <message>`. |
+| 🔐 **Room Passwords & Unique Names** | HMAC-SHA256 room password verification (`HTTP 401`) and case-insensitive duplicate username blocking (`HTTP 409`). |
 | 👥 **Presence & Collision Detection** | Live member count, active user list popover, and server-side duplicate username rejection (`HTTP 409 Conflict`). |
 | 🖼️ **In-Memory Media Streaming** | Automatic client-side canvas compression to WebP and payload chunking (~6KB chunks) to bypass WebSocket payload constraints. |
 | 👁️ **"View Once" Media** | WhatsApp-style ephemeral image messages that can only be viewed in a lightbox once before being permanently purged from state. |
@@ -222,6 +225,7 @@ stateDiagram-v2
 ```text
 d:/chatu/
 ├── .env.example                 # Template for environment variables
+├── WEBRTC_CALLING.md            # Detailed WebRTC voice/video & CLI architecture guide
 ├── .gitignore                   # Git ignore specifications
 ├── eslint.config.mjs            # ESLint flat configuration
 ├── next.config.ts               # Next.js build and runtime configuration
@@ -240,26 +244,30 @@ d:/chatu/
     │   └── page.tsx             # Main chat application page orchestrator
     ├── components/
     │   └── chat/                # UI components
-    │       ├── ChatArea.tsx     # Message feed, message bubbles, replies & lightbox
-    │       ├── ChatHeader.tsx   # Header bar, room avatar, member count & typing dots
-    │       ├── ChatInput.tsx    # Message input, image picker, View Once toggle & send
-    │       ├── JoinRoomForm.tsx # Reusable room and username entry form
-    │       ├── JoinRoomModal.tsx# Modal wrapper to join a new room
+    │       ├── CallOverlay.tsx  # Incoming call banner & minimize/docked/fullscreen call stage
+    │       ├── ChatArea.tsx     # Message feed, call request cards, whispers, replies & lightbox
+    │       ├── ChatHeader.tsx   # Header bar, voice/video call triggers, member count & typing dots
+    │       ├── ChatInput.tsx    # Message input, / CLI command palette, image picker & View Once
+    │       ├── JoinRoomForm.tsx # Room code, unique username, and room password form
+    │       ├── JoinRoomModal.tsx# Modal wrapper to join or unlock a room
     │       └── RecentRooms.tsx  # Grid display of cached rooms from localStorage
     ├── hooks/
-    │   ├── useChat.ts           # Primary reducer-based Pusher state orchestrator
+    │   ├── useChat.ts           # Primary reducer-based Pusher & whisper state orchestrator
     │   ├── useChatRoom.ts       # Secondary useState-based hook implementation
-    │   └── useRecentRooms.ts    # LocalStorage manager for recent room history (LRU 5)
+    │   ├── useRecentRooms.ts    # LocalStorage manager for recent room history (LRU 5)
+    │   └── useWebRTCCall.ts     # WebRTC mesh call engine (Perfect Negotiation & ICE buffering)
     ├── pages/
     │   └── api/                 # Next.js Serverless API endpoints
-    │       ├── message.ts       # Pusher event dispatcher for text & media chunks
+    │       ├── message.ts       # Pusher event dispatcher for text, whispers, calls & media chunks
+    │       ├── signal.ts        # WebRTC signaling dispatcher (invite, accept, offer, answer, ICE)
     │       ├── upload.ts        # Base64 fallback disk upload endpoint (10MB limit)
     │       └── pusher/
-    │           └── auth.ts      # Pusher Presence Channel authorization & duplicate guard
+    │           └── auth.ts      # Pusher Presence Channel auth, password & duplicate guard
     ├── services/
-    │   ├── chatService.ts       # Client API abstraction & image chunking logic
+    │   ├── chatService.ts       # Client API abstraction, chunking & signaling helpers
     │   ├── mediaService.ts      # HTML5 Canvas WebP image compressor
-    │   └── pusherServer.ts      # Pusher Server SDK singleton instance
+    │   ├── pusherServer.ts      # Pusher Server SDK singleton instance
+    │   └── roomSecurity.ts      # HMAC-SHA256 room password & username validation helpers
     └── types/
         └── chat.ts              # TypeScript interfaces for Message and RecentRoom
 ```
@@ -515,6 +523,11 @@ export interface RecentRoom {
 | `PUSHER_SECRET` | Server | Private | Pusher Secret Key | `ab12cd34ef56gh78` |
 | `NEXT_PUBLIC_PUSHER_KEY` | Client & Server | Public | Pusher App Key | `9876543210fedcba` |
 | `NEXT_PUBLIC_PUSHER_CLUSTER` | Client & Server | Public | Pusher Data Center Cluster | `ap2`, `mt1`, `eu` |
+| `NEXT_PUBLIC_TURN_URL` | Client | Public | *(Optional)* TURN relay URL for strict NATs | `turn:global.relay.metered.ca:80` |
+| `NEXT_PUBLIC_TURN_USERNAME` | Client | Public | *(Optional)* TURN username | `your_turn_username` |
+| `NEXT_PUBLIC_TURN_CREDENTIAL` | Client | Public | *(Optional)* TURN credential | `your_turn_credential` |
+
+For full details on WebRTC voice/video calling, CLI commands, and STUN/TURN configuration, see [WEBRTC_CALLING.md](WEBRTC_CALLING.md).
 
 ---
 

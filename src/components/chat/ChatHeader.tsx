@@ -51,10 +51,10 @@ export default function ChatHeader({
   };
 
   return (
-    <header className="mx-2 sm:mx-4 mt-[max(0.5rem,env(safe-area-inset-top))] px-3 sm:px-5 py-2.5 sm:py-3 clay !rounded-[1.5rem] flex items-center justify-between max-w-full min-w-0 z-20">
+    <header className="mx-2 sm:mx-4 mt-[max(0.5rem,env(safe-area-inset-top))] px-3 sm:px-5 py-2.5 sm:py-3 clay !rounded-xl flex items-center justify-between max-w-full min-w-0 z-20">
       <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
         {/* Room Shapes Avatar */}
-        <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl overflow-hidden bg-[var(--clay-2)] shadow-[0_3px_0_var(--ledge),0_0_0_3px_var(--rim)] shrink-0">
+        <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-lg overflow-hidden bg-[var(--clay-2)] shadow-[0_2px_0_var(--ledge),0_0_0_2px_var(--rim)] shrink-0">
           <Image
             src={`https://api.dicebear.com/10.x/shape-grid/svg?seed=${encodeURIComponent(roomId)}`}
             alt={roomId}
@@ -129,7 +129,7 @@ export default function ChatHeader({
           </button>
 
           {showUsersPopover && (
-            <div className="absolute top-full right-0 mt-3 w-60 p-4 clay !rounded-[1.4rem] z-30 pop-in">
+            <div className="absolute top-full right-0 mt-3 w-60 p-4 clay !rounded-xl z-30 pop-in">
               <div className="flex items-center justify-between mb-2">
                 <h3 className="text-xs font-bold text-[var(--ink-soft)] uppercase tracking-wider">
                   Active Users ({activeUsers.length})
@@ -182,7 +182,7 @@ export default function ChatHeader({
 
         <button
           onClick={onLeave}
-          className="px-4 py-2 text-xs sm:text-sm btn-clay btn-coral !rounded-xl touch-manipulation"
+          className="px-3.5 py-2 text-xs sm:text-sm font-semibold btn-soft hover:!text-rose-400 hover:!border-rose-500/40 !rounded-lg touch-manipulation"
         >
           Leave
         </button>

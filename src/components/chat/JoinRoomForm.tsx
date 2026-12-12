@@ -1,11 +1,12 @@
 import React, { useState } from "react";
-import { LogIn, Lock, Eye, EyeOff } from "lucide-react";
+import { LogIn, Lock, Eye, EyeOff, Loader2 } from "lucide-react";
 
 interface JoinRoomFormProps {
   initialUsername?: string;
   initialRoomId?: string;
   onJoin: (username: string, roomId: string, password: string) => void;
   buttonText?: string;
+  isLoading?: boolean;
 }
 
 export default function JoinRoomForm({
@@ -13,6 +14,7 @@ export default function JoinRoomForm({
   initialRoomId = "",
   onJoin,
   buttonText = "Join Room",
+  isLoading = false,
 }: JoinRoomFormProps) {
   const [username, setUsername] = useState(initialUsername);
   const [roomId, setRoomId] = useState(initialRoomId);
@@ -29,13 +31,13 @@ export default function JoinRoomForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       <div>
-        <label className="block text-sm font-semibold text-[var(--ink-soft)] mb-2 ml-1">Player name</label>
+        <label className="block text-sm font-semibold text-[var(--ink-soft)] mb-2 ml-1">Username</label>
         <input
           type="text"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
-          placeholder="Enter your unique name"
-          className="w-full px-5 py-3.5 field rounded-2xl text-[16px] sm:text-sm"
+          placeholder="Enter your unique username"
+          className="w-full px-5 py-3.5 field rounded-lg text-[16px] sm:text-sm"
           required
         />
       </div>
@@ -45,8 +47,8 @@ export default function JoinRoomForm({
           type="text"
           value={roomId}
           onChange={(e) => setRoomId(e.target.value)}
-          placeholder="e.g. general, tech, gaming"
-          className="w-full px-5 py-3.5 field rounded-2xl text-[16px] sm:text-sm"
+          placeholder="e.g. general, tech, engineering"
+          className="w-full px-5 py-3.5 field rounded-lg text-[16px] sm:text-sm"
           required
         />
       </div>
@@ -61,7 +63,7 @@ export default function JoinRoomForm({
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Enter room password"
-            className="w-full pl-5 pr-12 py-3.5 field rounded-2xl text-[16px] sm:text-sm"
+            className="w-full pl-5 pr-12 py-3.5 field rounded-lg text-[16px] sm:text-sm"
             required
           />
           <button
@@ -79,10 +81,20 @@ export default function JoinRoomForm({
       </div>
       <button
         type="submit"
-        className="w-full flex items-center justify-center gap-2 py-3.5 px-4 btn-clay btn-pink text-base mt-7 touch-manipulation"
+        disabled={isLoading}
+        className="w-full flex items-center justify-center gap-2 py-3.5 px-4 btn-clay btn-pink text-base mt-7 touch-manipulation disabled:opacity-70"
       >
-        <LogIn className="w-5 h-5" />
-        {buttonText}
+        {isLoading ? (
+          <>
+            <Loader2 className="w-5 h-5 animate-spin" />
+            <span>Verifying & Joining...</span>
+          </>
+        ) : (
+          <>
+            <LogIn className="w-5 h-5" />
+            <span>{buttonText}</span>
+          </>
+        )}
       </button>
     </form>
   );

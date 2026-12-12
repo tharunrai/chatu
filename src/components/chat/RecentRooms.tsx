@@ -1,6 +1,6 @@
 import React from "react";
 import Image from "next/image";
-import { Gamepad2, Trash2, Plus } from "lucide-react";
+import { MessageSquare, Trash2, Plus } from "lucide-react";
 import { RecentRoom } from "@/types/chat";
 
 interface RecentRoomsProps {
@@ -18,9 +18,9 @@ export default function RecentRooms({
 }: RecentRoomsProps) {
   return (
     <div className="w-full min-w-0">
-      <div className="mb-7 inline-flex items-center gap-2.5 pill px-5 py-2.5 text-[var(--ink-soft)]">
-        <Gamepad2 className="w-5 h-5 text-[var(--purple)]" />
-        <h2 className="text-base font-bold tracking-wide">Choose your room</h2>
+      <div className="mb-7 inline-flex items-center gap-2.5 pill px-4 py-2 text-[var(--ink-soft)]">
+        <MessageSquare className="w-4 h-4 text-[var(--purple)]" />
+        <h2 className="text-sm font-bold tracking-wide">Recent rooms</h2>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 w-full min-w-0 pb-4">
@@ -39,7 +39,7 @@ export default function RecentRooms({
               <Trash2 className="w-4 h-4" />
             </button>
 
-            <div className="w-14 h-14 rounded-2xl overflow-hidden bg-[var(--clay-2)] shrink-0 group-hover:scale-110 transition-transform shadow-[0_3px_0_var(--ledge),0_0_0_3px_var(--rim)]">
+            <div className="w-12 h-12 rounded-lg overflow-hidden bg-[var(--clay-2)] shrink-0 group-hover:scale-105 transition-transform shadow-[0_2px_0_var(--ledge),0_0_0_2px_var(--rim)]">
               <Image
                 src={`https://api.dicebear.com/10.x/shape-grid/svg?seed=${encodeURIComponent(room.roomId)}`}
                 alt={room.roomId}

@@ -24,6 +24,7 @@ export default function ChatApp() {
     attempt: number;
   } | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [isCallMaximized, setIsCallMaximized] = useState(false);
   const [modalSeed, setModalSeed] = useState<{ username: string; roomId: string }>({
     username: "",
     roomId: "",
@@ -34,6 +35,7 @@ export default function ChatApp() {
   const handleJoinSuccess = useCallback(
     (rId: string, uName: string) => {
       saveRecentRoom(rId, uName);
+      setShowForm(false);
     },
     [saveRecentRoom]
   );
@@ -44,6 +46,8 @@ export default function ChatApp() {
     typingUsers,
     replyTo,
     loginError,
+    isJoining,
+    isSubscribed,
     pusherClient,
     sendMessage,
     sendWhisper,
@@ -100,7 +104,6 @@ export default function ChatApp() {
       password: p,
       attempt: (prev?.attempt ?? 0) + 1,
     }));
-    setShowForm(false);
   };
 
   const handleSelectRecentRoom = (u: string, r: string) => {
@@ -114,6 +117,7 @@ export default function ChatApp() {
   };
 
   const handleLeave = () => {
+    setIsCallMaximized(false);
     endCall();
     leaveChatRoom();
     setSession(null);
@@ -127,7 +131,7 @@ export default function ChatApp() {
   };
 
   const inRoom = Boolean(
-    session?.roomId && session?.username && session?.password && !loginError
+    session?.roomId && session?.username && session?.password && isSubscribed && !loginError
   );
 
   if (!inRoom) {
@@ -141,7 +145,7 @@ export default function ChatApp() {
               alt="ChatU Logo"
               width={48}
               height={48}
-              className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl object-contain bg-[var(--clay-2)] shadow-[0_3px_0_var(--ledge),0_0_0_3px_var(--rim)] p-1 shrink-0 float"
+              className="w-10 h-10 sm:w-11 sm:h-11 rounded-lg object-contain bg-[var(--clay-2)] border border-[var(--rim)] p-1 shrink-0"
             />
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight gradient-text">ChatU</h1>
           </div>
@@ -183,13 +187,14 @@ export default function ChatApp() {
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center sm:mt-[-10vh] py-4">
               <div className="w-full max-w-md p-7 sm:p-9 clay pop-in">
-                <h2 className="text-3xl font-bold text-center mb-1.5 gradient-text">Welcome, Player!</h2>
-                <p className="text-[var(--ink-soft)] font-medium text-center mb-6 sm:mb-8 text-sm">Join a real-time room to start chatting</p>
+                <h2 className="text-2xl sm:text-3xl font-bold text-center mb-1.5 gradient-text">Welcome to ChatU</h2>
+                <p className="text-[var(--ink-soft)] font-medium text-center mb-6 sm:mb-8 text-sm">Enter a room code and password to start chatting</p>
 
                 <JoinRoomForm
                   initialUsername={session?.username ?? ""}
                   initialRoomId={session?.roomId ?? ""}
                   onJoin={handleJoin}
+                  isLoading={isJoining}
                 />
               </div>
             </div>
@@ -203,6 +208,7 @@ export default function ChatApp() {
           initialUsername={modalSeed.username}
           initialRoomId={modalSeed.roomId}
           errorMessage={loginError}
+          isLoading={isJoining}
         />
       </div>
     );
@@ -235,22 +241,28 @@ export default function ChatApp() {
           onClearError={clearCallError}
           onAnswerCall={answerCall}
           onDeclineCall={declineCall}
-          onEndCall={endCall}
+          onEndCall={() => {
+            setIsCallMaximized(false);
+            endCall();
+          }}
           onToggleMute={toggleMute}
           onToggleCamera={toggleCamera}
+          onMaximizedChange={setIsCallMaximized}
         />
 
-        <ChatArea
-          messages={messages}
-          typingUsersCount={typingUsers.size}
-          currentUsername={session?.username ?? ""}
-          activeCallId={activeCall?.callId ?? null}
-          onReplyToMessage={setReplyTo}
-          onMarkViewOnceOpened={markViewOnceOpened}
-          onAnswerCall={answerCall}
-          onDeclineCall={declineCall}
-          onEndCall={endCall}
-        />
+        {!(activeCall && isCallMaximized) && (
+          <ChatArea
+            messages={messages}
+            typingUsersCount={typingUsers.size}
+            currentUsername={session?.username ?? ""}
+            activeCallId={activeCall?.callId ?? null}
+            onReplyToMessage={setReplyTo}
+            onMarkViewOnceOpened={markViewOnceOpened}
+            onAnswerCall={answerCall}
+            onDeclineCall={declineCall}
+            onEndCall={endCall}
+          />
+        )}
 
         <ChatInput
           onSendMessage={sendMessage}
