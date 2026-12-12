@@ -1,3 +1,39 @@
+export type CallType = "video" | "voice";
+
+export type CallStatus = "ringing" | "active" | "ended" | "declined";
+
+export interface CallInfo {
+  callId: string;
+  callType: CallType;
+  caller: string;
+  targetUser?: string;
+  status: CallStatus;
+  participants?: string[];
+}
+
+export type WebRTCSignalType =
+  | "call-invite"
+  | "call-accept"
+  | "call-decline"
+  | "call-end"
+  | "call-sync-request"
+  | "webrtc-offer"
+  | "webrtc-answer"
+  | "webrtc-ice";
+
+export interface WebRTCSignalEvent {
+  type: WebRTCSignalType;
+  callId: string;
+  callType: CallType;
+  from: string;
+  to?: string;
+  targetUser?: string;
+  callStatus?: CallStatus;
+  participants?: string[];
+  sdp?: RTCSessionDescriptionInit;
+  candidate?: RTCIceCandidateInit;
+}
+
 export interface Message {
   id: string;
   username: string;
@@ -8,6 +44,8 @@ export interface Message {
   isViewOnce?: boolean;
   isOpened?: boolean;
   mediaId?: string;
+  whisperTo?: string;
+  call?: CallInfo;
   replyTo?: {
     username: string;
     text: string;

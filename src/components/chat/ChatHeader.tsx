@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect } from "react";
 import Image from "next/image";
-import { Users } from "lucide-react";
+import { Users, Phone, Video } from "lucide-react";
+import ThemePicker from "./ThemePicker";
+import { CallType } from "@/types/chat";
 
 interface ChatHeaderProps {
   roomId: string;
@@ -8,6 +10,8 @@ interface ChatHeaderProps {
   activeUsers: string[];
   typingUsers: Set<string>;
   isConnected: boolean;
+  isInCall?: boolean;
+  onStartCall?: (callType: CallType) => void;
   onLeave: () => void;
 }
 
@@ -17,6 +21,8 @@ export default function ChatHeader({
   activeUsers,
   typingUsers,
   isConnected,
+  isInCall,
+  onStartCall,
   onLeave,
 }: ChatHeaderProps) {
   const [showUsersPopover, setShowUsersPopover] = useState(false);
@@ -45,10 +51,10 @@ export default function ChatHeader({
   };
 
   return (
-    <header className="px-3 sm:px-6 py-2.5 sm:py-4 pt-[max(0.625rem,calc(env(safe-area-inset-top)+0.5rem))] border-b border-gray-800 bg-gray-900/90 backdrop-blur-md flex items-center justify-between w-full max-w-full min-w-0 z-20">
+    <header className="mx-2 sm:mx-4 mt-[max(0.5rem,env(safe-area-inset-top))] px-3 sm:px-5 py-2.5 sm:py-3 clay !rounded-[1.5rem] flex items-center justify-between max-w-full min-w-0 z-20">
       <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
         {/* Room Shapes Avatar */}
-        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden bg-gray-800 border border-gray-700/80 shrink-0">
+        <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl overflow-hidden bg-[var(--clay-2)] shadow-[0_3px_0_var(--ledge),0_0_0_3px_var(--rim)] shrink-0">
           <Image
             src={`https://api.dicebear.com/10.x/shape-grid/svg?seed=${encodeURIComponent(roomId)}`}
             alt={roomId}
@@ -60,22 +66,22 @@ export default function ChatHeader({
         </div>
 
         <div className="flex flex-col min-w-0">
-          <h2 className="font-semibold text-gray-100 flex items-center gap-2 min-w-0">
-            <span className="truncate max-w-[130px] sm:max-w-xs md:max-w-md">Room: {roomId}</span>
+          <h2 className="font-bold gradient-text flex items-center gap-2 min-w-0">
+            <span className="truncate max-w-[130px] sm:max-w-xs md:max-w-md text-lg">{roomId}</span>
           </h2>
           {typingUsers.size > 0 ? (
             <div className="flex items-center gap-1.5 min-w-0">
               <div className="flex gap-0.5 mt-1 shrink-0">
-                <span className="w-1 h-1 bg-indigo-400 rounded-full animate-bounce [animation-delay:-0.3s]"></span>
-                <span className="w-1 h-1 bg-indigo-400 rounded-full animate-bounce [animation-delay:-0.15s]"></span>
-                <span className="w-1 h-1 bg-indigo-400 rounded-full animate-bounce"></span>
+                <span className="w-1 h-1 bg-[var(--purple)] rounded-full animate-bounce [animation-delay:-0.3s]"></span>
+                <span className="w-1 h-1 bg-[var(--purple)]/70 rounded-full animate-bounce [animation-delay:-0.15s]"></span>
+                <span className="w-1 h-1 bg-[var(--purple)]/40 rounded-full animate-bounce"></span>
               </div>
-              <span className="text-xs font-medium text-indigo-400 truncate max-w-[140px] sm:max-w-xs">{getTypingText()}</span>
+              <span className="text-xs font-semibold text-[var(--purple)] truncate max-w-[140px] sm:max-w-xs">{getTypingText()}</span>
             </div>
           ) : (
             <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
-              <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${isConnected ? "bg-emerald-500" : "bg-rose-500"}`}></div>
-              <span className="text-xs text-gray-400 truncate">
+              <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${isConnected ? "bg-[#4fe0b0] shadow-[0_0_0_3px_rgba(79,224,176,0.3)]" : "bg-[#ff6b6b]"}`}></div>
+              <span className="text-xs font-medium text-[var(--ink-soft)] truncate">
                 {isConnected ? `${activeUsers.length} members` : "Connecting..."}
               </span>
             </div>
@@ -84,30 +90,56 @@ export default function ChatHeader({
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3">
+        {/* Voice & Video Call Triggers */}
+        {onStartCall && (
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onStartCall("voice")}
+              disabled={!isConnected || isInCall}
+              title="Start @all voice call (/voice-call @all)"
+              aria-label="Start voice call"
+              className="p-2 btn-soft text-[#4fe0b0] disabled:opacity-40 touch-manipulation"
+            >
+              <Phone className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onStartCall("video")}
+              disabled={!isConnected || isInCall}
+              title="Start @all video call (/video-call @all)"
+              aria-label="Start video call"
+              className="p-2 btn-soft text-[var(--purple)] disabled:opacity-40 touch-manipulation"
+            >
+              <Video className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* Active Users Button & Popover (Click & Touch Enabled) */}
         <div className="relative" ref={popoverRef}>
           <button
             type="button"
             onClick={() => setShowUsersPopover((prev) => !prev)}
             aria-label="Toggle active users list"
-            className="px-3 py-1.5 bg-gray-800/80 hover:bg-gray-800 border border-gray-700/60 rounded-xl flex items-center gap-2 transition-colors active:scale-95 touch-manipulation"
+            className="px-3 py-2 btn-soft flex items-center gap-2 touch-manipulation"
           >
-            <Users className="w-4 h-4 text-indigo-400" />
-            <span className="text-xs font-medium text-gray-300">{activeUsers.length}</span>
+            <Users className="w-4 h-4 text-[var(--purple)]" />
+            <span className="text-xs font-bold text-[var(--ink)]">{activeUsers.length}</span>
           </button>
 
           {showUsersPopover && (
-            <div className="absolute top-full right-0 mt-2 w-56 p-3 bg-gray-800 border border-gray-700 rounded-xl z-30 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+            <div className="absolute top-full right-0 mt-3 w-60 p-4 clay !rounded-[1.4rem] z-30 pop-in">
               <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                <h3 className="text-xs font-bold text-[var(--ink-soft)] uppercase tracking-wider">
                   Active Users ({activeUsers.length})
                 </h3>
-                <span className="text-[10px] text-gray-500">Live</span>
+                <span className="text-[10px] font-bold text-white bg-[#4fe0b0] px-2 py-0.5 rounded-full">LIVE</span>
               </div>
               <ul className="space-y-2 max-h-48 overflow-y-auto pr-1">
                 {activeUsers.map((u) => (
-                  <li key={u} className="text-sm text-gray-200 flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-full overflow-hidden bg-gray-700 shrink-0 border border-gray-600">
+                  <li key={u} className="text-sm font-semibold text-[var(--ink)] flex items-center gap-2">
+                    <div className="w-7 h-7 avatar overflow-hidden shrink-0">
                       <Image
                         src={`https://api.dicebear.com/10.x/notionists/svg?seed=${encodeURIComponent(
                           u
@@ -120,8 +152,8 @@ export default function ChatHeader({
                       />
                     </div>
                     <span className="truncate max-w-[120px] inline-block">{u}</span>
-                    {u === username && <span className="text-gray-500 text-xs shrink-0">(You)</span>}
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 ml-auto shrink-0"></span>
+                    {u === username && <span className="text-[var(--muted)] text-xs shrink-0">(You)</span>}
+                    <span className="w-2 h-2 rounded-full bg-[#4fe0b0] ml-auto shrink-0"></span>
                   </li>
                 ))}
               </ul>
@@ -130,8 +162,8 @@ export default function ChatHeader({
         </div>
 
         {/* Current User Badge */}
-        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-gray-800/60 rounded-xl border border-gray-700/50">
-          <div className="w-6 h-6 rounded-full overflow-hidden bg-gray-700 shrink-0">
+        <div className="hidden sm:flex items-center gap-2 pl-1.5 pr-3.5 py-1.5 pill">
+          <div className="w-7 h-7 avatar overflow-hidden shrink-0">
             <Image
               src={`https://api.dicebear.com/10.x/notionists/svg?seed=${encodeURIComponent(
                 username
@@ -143,12 +175,14 @@ export default function ChatHeader({
               className="w-full h-full object-cover"
             />
           </div>
-          <span className="text-xs font-medium text-gray-200 max-w-[100px] truncate">{username}</span>
+          <span className="text-xs font-bold text-[var(--ink)] max-w-[100px] truncate">{username}</span>
         </div>
+
+        <ThemePicker />
 
         <button
           onClick={onLeave}
-          className="px-3.5 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm text-gray-400 hover:text-white hover:bg-gray-800 active:bg-gray-700 rounded-lg transition-colors active:scale-95 touch-manipulation"
+          className="px-4 py-2 text-xs sm:text-sm btn-clay btn-coral !rounded-xl touch-manipulation"
         >
           Leave
         </button>

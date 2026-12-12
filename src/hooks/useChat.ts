@@ -1,7 +1,7 @@
 import { useReducer, useEffect, useRef, useCallback } from "react";
 import Pusher, { Channel } from "pusher-js";
-import { Message } from "@/types/chat";
-import { sendChatMessage } from "@/services/chatService";
+import { CallInfo, CallStatus, Message, WebRTCSignalEvent } from "@/types/chat";
+import { sendCallSignal, sendChatMessage } from "@/services/chatService";
 
 export interface PusherMember {
   id: string;
@@ -24,6 +24,8 @@ export interface ChatMessageEvent {
   chunkIndex?: number;
   totalChunks?: number;
   chunkData?: string;
+  whisperTo?: string;
+  call?: CallInfo;
   replyTo?: {
     username: string;
     text: string;
@@ -55,6 +57,14 @@ type ChatAction =
   | { type: "TYPING_CHANGED"; username: string; isTyping: boolean }
   | { type: "SET_REPLY_TO"; message: Message | null }
   | { type: "MARK_VIEW_ONCE_OPENED"; messageId: string }
+  | {
+      type: "UPDATE_CALL_STATUS";
+      callId: string;
+      status: CallStatus;
+      addParticipant?: string;
+      removeParticipant?: string;
+    }
+  | { type: "ENSURE_CALL_MESSAGE"; message: Message }
   | { type: "LEAVE_ROOM" };
 
 const initialState: ChatState = {
@@ -151,6 +161,45 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         ),
       };
 
+    case "UPDATE_CALL_STATUS":
+      return {
+        ...state,
+        messages: state.messages.map((m) => {
+          if (m.call?.callId !== action.callId) return m;
+          const currentParticipants = m.call.participants ?? [];
+          let nextParticipants = currentParticipants;
+          if (action.addParticipant && !nextParticipants.includes(action.addParticipant)) {
+            nextParticipants = [...nextParticipants, action.addParticipant];
+          }
+          if (action.removeParticipant) {
+            nextParticipants = nextParticipants.filter((p) => p !== action.removeParticipant);
+          }
+          const nextStatus =
+            action.removeParticipant && nextParticipants.length === 0
+              ? "ended"
+              : action.status;
+          return {
+            ...m,
+            call: {
+              ...m.call,
+              status: nextStatus,
+              participants: nextParticipants,
+            },
+          };
+        }),
+      };
+
+    case "ENSURE_CALL_MESSAGE": {
+      const callId = action.message.call?.callId;
+      if (callId && state.messages.some((m) => m.call?.callId === callId)) {
+        return state;
+      }
+      return {
+        ...state,
+        messages: [...state.messages, action.message],
+      };
+    }
+
     case "TYPING_CHANGED": {
       const nextTyping = new Set(state.typingUsers);
       if (action.isTyping) {
@@ -175,13 +224,24 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
 }
 
 interface UseChatOptions {
+  joinAttempt?: number;
   onJoinSuccess?: (roomId: string, username: string) => void;
 }
 
-export function useChat(roomId: string, username: string, options?: UseChatOptions) {
-  const { onJoinSuccess } = options || {};
+export function useChat(
+  roomId: string,
+  username: string,
+  password: string,
+  options?: UseChatOptions
+) {
+  const { joinAttempt = 0, onJoinSuccess } = options || {};
   const [state, dispatch] = useReducer(chatReducer, initialState);
   const channelRef = useRef<Channel | null>(null);
+  const signalListenersRef = useRef<Set<(signal: WebRTCSignalEvent) => void>>(new Set());
+  const memberRemovedListenersRef = useRef<
+    Set<(removedUsername: string, remainingCount: number) => void>
+  >(new Set());
+  const activeUsersRef = useRef<string[]>([]);
 
   // In-memory chunks store for streaming reassembly
   const mediaStoreRef = useRef<
@@ -195,13 +255,16 @@ export function useChat(roomId: string, username: string, options?: UseChatOptio
         text: string;
         timestamp: number;
         isViewOnce?: boolean;
-        replyTo?: any;
+        replyTo?: {
+          username: string;
+          text: string;
+        };
       }
     >
   >(new Map());
 
   useEffect(() => {
-    if (!roomId || !username) {
+    if (!roomId || !username || !password) {
       dispatch({ type: "LEAVE_ROOM" });
       return;
     }
@@ -220,7 +283,7 @@ export function useChat(roomId: string, username: string, options?: UseChatOptio
       channelAuthorization: {
         endpoint: "/api/pusher/auth",
         transport: "ajax",
-        params: { username },
+        params: { username, password },
       },
     });
 
@@ -233,6 +296,7 @@ export function useChat(roomId: string, username: string, options?: UseChatOptio
     channel.bind("pusher:subscription_succeeded", (members: PusherMembers) => {
       const userList: string[] = [];
       members.each((member: PusherMember) => userList.push(member.info.username));
+      activeUsersRef.current = userList;
 
       if (onJoinSuccess) {
         onJoinSuccess(roomId, username);
@@ -243,20 +307,44 @@ export function useChat(roomId: string, username: string, options?: UseChatOptio
         users: userList,
         systemMessage: createSystemMessage(`You joined room: ${roomId}`),
       });
+
+      // Ask any ongoing @all calls in the room to notify this newly joined user
+      if (userList.length > 1) {
+        sendCallSignal({
+          roomId,
+          password,
+          type: "call-sync-request",
+          callId: "sync",
+          callType: "video",
+          from: username,
+        }).catch(() => {});
+      }
     });
 
-    channel.bind("pusher:subscription_error", (status: number) => {
-      const errorMsg =
-        status === 409
-          ? "Username is already taken in this room."
-          : "Failed to join the room. Please try again.";
+    channel.bind(
+      "pusher:subscription_error",
+      (err: number | { status?: number; message?: string }) => {
+        const statusCode = typeof err === "number" ? err : err?.status;
+        let errorMsg = "Failed to join the room. Please try again.";
 
-      dispatch({ type: "SUBSCRIPTION_ERROR", error: errorMsg });
-      pusher.unsubscribe(channelName);
-      pusher.disconnect();
-    });
+        if (statusCode === 409) {
+          errorMsg = "Username is already taken in this room.";
+        } else if (statusCode === 401) {
+          errorMsg = "Incorrect password for this room.";
+        } else if (statusCode === 400) {
+          errorMsg = "Please enter a valid username, room code, and password.";
+        }
+
+        dispatch({ type: "SUBSCRIPTION_ERROR", error: errorMsg });
+        pusher.unsubscribe(channelName);
+        pusher.disconnect();
+      }
+    );
 
     channel.bind("pusher:member_added", (member: PusherMember) => {
+      if (!activeUsersRef.current.includes(member.info.username)) {
+        activeUsersRef.current = [...activeUsersRef.current, member.info.username];
+      }
       dispatch({
         type: "MEMBER_ADDED",
         username: member.info.username,
@@ -265,16 +353,30 @@ export function useChat(roomId: string, username: string, options?: UseChatOptio
     });
 
     channel.bind("pusher:member_removed", (member: PusherMember) => {
+      activeUsersRef.current = activeUsersRef.current.filter(
+        (u) => u !== member.info.username
+      );
+      const remainingCount = activeUsersRef.current.length;
+
       dispatch({
         type: "MEMBER_REMOVED",
         username: member.info.username,
         systemMessage: createSystemMessage(`${member.info.username} left the room.`),
       });
+
+      memberRemovedListenersRef.current.forEach((listener) =>
+        listener(member.info.username, remainingCount)
+      );
     });
 
     channel.bind("new-message", (data: ChatMessageEvent) => {
       // Ignore self-echo messages if needed
       if (data.username === username) {
+        return;
+      }
+
+      // Drop whispers intended for another user silently
+      if (data.whisperTo && data.whisperTo !== username) {
         return;
       }
 
@@ -330,7 +432,7 @@ export function useChat(roomId: string, username: string, options?: UseChatOptio
         return;
       }
 
-      // Direct message (non-chunked text / image)
+      // Direct message (non-chunked text / image / whisper / call request)
       const incomingMessage: Message = {
         id: crypto.randomUUID(),
         username: data.username,
@@ -339,6 +441,8 @@ export function useChat(roomId: string, username: string, options?: UseChatOptio
         isSelf: false,
         imageUrl: data.imageUrl,
         isViewOnce: data.isViewOnce,
+        whisperTo: data.whisperTo,
+        call: data.call,
         replyTo: data.replyTo,
       };
 
@@ -347,6 +451,10 @@ export function useChat(roomId: string, username: string, options?: UseChatOptio
         message: incomingMessage,
         senderUsername: data.username,
       });
+    });
+
+    channel.bind("webrtc-signal", (signal: WebRTCSignalEvent) => {
+      signalListenersRef.current.forEach((listener) => listener(signal));
     });
 
     channel.bind("client-typing", (data: TypingEvent) => {
@@ -362,7 +470,7 @@ export function useChat(roomId: string, username: string, options?: UseChatOptio
       pusher.disconnect();
       channelRef.current = null;
     };
-  }, [roomId, username, onJoinSuccess]);
+  }, [roomId, username, password, joinAttempt, onJoinSuccess]);
 
   const leaveRoom = useCallback(() => {
     if (channelRef.current?.subscribed) {
@@ -381,13 +489,20 @@ export function useChat(roomId: string, username: string, options?: UseChatOptio
   );
 
   const sendMessage = useCallback(
-    async (text: string, imageUrl?: string, isViewOnce?: boolean) => {
+    async (
+      text: string,
+      imageUrl?: string,
+      isViewOnce?: boolean,
+      call?: CallInfo,
+      whisperTo?: string
+    ) => {
       if (!roomId || !username) return;
 
       const msgTimestamp = Date.now();
-      const replyData = state.replyTo
-        ? { username: state.replyTo.username, text: state.replyTo.text }
-        : undefined;
+      const replyData =
+        !whisperTo && state.replyTo
+          ? { username: state.replyTo.username, text: state.replyTo.text }
+          : undefined;
 
       const msgId = crypto.randomUUID();
 
@@ -399,6 +514,8 @@ export function useChat(roomId: string, username: string, options?: UseChatOptio
         isSelf: true,
         imageUrl,
         isViewOnce,
+        whisperTo,
+        call,
         replyTo: replyData,
       };
 
@@ -407,19 +524,29 @@ export function useChat(roomId: string, username: string, options?: UseChatOptio
       try {
         await sendChatMessage({
           roomId,
+          password,
           username,
           text,
           msgId,
           msgTimestamp,
           imageUrl,
           isViewOnce,
+          whisperTo,
+          call,
           replyTo: replyData,
         });
       } catch (error) {
         console.error("Failed to send message", error);
       }
     },
-    [roomId, username, state.replyTo]
+    [roomId, password, username, state.replyTo]
+  );
+
+  const sendWhisper = useCallback(
+    async (targetUser: string, text: string) => {
+      await sendMessage(text, undefined, false, undefined, targetUser);
+    },
+    [sendMessage]
   );
 
   const setReplyTo = useCallback((message: Message | null) => {
@@ -430,6 +557,53 @@ export function useChat(roomId: string, username: string, options?: UseChatOptio
     dispatch({ type: "MARK_VIEW_ONCE_OPENED", messageId });
   }, []);
 
+  const updateCallStatus = useCallback(
+    (
+      callId: string,
+      status: CallStatus,
+      opts?: { addParticipant?: string; removeParticipant?: string }
+    ) => {
+      dispatch({
+        type: "UPDATE_CALL_STATUS",
+        callId,
+        status,
+        addParticipant: opts?.addParticipant,
+        removeParticipant: opts?.removeParticipant,
+      });
+    },
+    []
+  );
+
+  const subscribeToSignals = useCallback((listener: (signal: WebRTCSignalEvent) => void) => {
+    signalListenersRef.current.add(listener);
+    return () => {
+      signalListenersRef.current.delete(listener);
+    };
+  }, []);
+
+  const subscribeToMemberRemoved = useCallback(
+    (listener: (removedUsername: string, remainingCount: number) => void) => {
+      memberRemovedListenersRef.current.add(listener);
+      return () => {
+        memberRemovedListenersRef.current.delete(listener);
+      };
+    },
+    []
+  );
+
+  const ensureCallMessage = useCallback((call: CallInfo) => {
+    const label = call.callType === "video" ? "Video" : "Voice";
+    const syncMessage: Message = {
+      id: `call-${call.callId}`,
+      username: call.caller,
+      text: `Ongoing @all ${label} Call`,
+      timestamp: Date.now(),
+      isSelf: false,
+      call,
+    };
+    dispatch({ type: "ENSURE_CALL_MESSAGE", message: syncMessage });
+  }, []);
+
   return {
     messages: state.messages,
     users: state.users,
@@ -438,9 +612,14 @@ export function useChat(roomId: string, username: string, options?: UseChatOptio
     loginError: state.loginError,
     pusherClient: state.pusherClient,
     sendMessage,
+    sendWhisper,
     leaveRoom,
     handleTyping,
     setReplyTo,
     markViewOnceOpened,
+    updateCallStatus,
+    subscribeToSignals,
+    subscribeToMemberRemoved,
+    ensureCallMessage,
   };
 }

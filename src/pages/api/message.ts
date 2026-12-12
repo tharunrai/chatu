@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { pusherServer as pusher } from '@/services/pusherServer';
+import { verifyActiveRoomPassword } from '@/services/roomSecurity';
 export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse
@@ -10,6 +11,7 @@ export default async function handler(
 
   const {
     roomId,
+    password,
     username,
     text,
     timestamp,
@@ -20,7 +22,14 @@ export default async function handler(
     chunkIndex,
     totalChunks,
     chunkData,
+    whisperTo,
+    call,
   } = req.body;
+
+  const access = verifyActiveRoomPassword(String(roomId || ''), typeof password === 'string' ? password : undefined);
+  if (!access.ok) {
+    return res.status(access.status || 401).json({ success: false, message: access.error });
+  }
 
   try {
     // Trigger 'new-message' event on the presence channel
@@ -35,6 +44,8 @@ export default async function handler(
       chunkIndex,
       totalChunks,
       chunkData,
+      whisperTo,
+      call,
     });
 
     res.status(200).json({ success: true });

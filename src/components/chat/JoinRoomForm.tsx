@@ -1,10 +1,10 @@
 import React, { useState } from "react";
-import { LogIn } from "lucide-react";
+import { LogIn, Lock, Eye, EyeOff } from "lucide-react";
 
 interface JoinRoomFormProps {
   initialUsername?: string;
   initialRoomId?: string;
-  onJoin: (username: string, roomId: string) => void;
+  onJoin: (username: string, roomId: string, password: string) => void;
   buttonText?: string;
 }
 
@@ -16,41 +16,70 @@ export default function JoinRoomForm({
 }: JoinRoomFormProps) {
   const [username, setUsername] = useState(initialUsername);
   const [roomId, setRoomId] = useState(initialRoomId);
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (username.trim() && roomId.trim()) {
-      onJoin(username.trim(), roomId.trim());
+    if (username.trim() && roomId.trim() && password) {
+      onJoin(username.trim(), roomId.trim(), password);
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-5">
       <div>
-        <label className="block text-sm font-medium text-gray-400 mb-1.5">Username</label>
+        <label className="block text-sm font-semibold text-[var(--ink-soft)] mb-2 ml-1">Player name</label>
         <input
           type="text"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
-          placeholder="Enter your name"
-          className="w-full px-4 py-3 bg-gray-950 border border-gray-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all text-gray-100 placeholder:text-gray-600 text-[16px] sm:text-sm"
+          placeholder="Enter your unique name"
+          className="w-full px-5 py-3.5 field rounded-2xl text-[16px] sm:text-sm"
           required
         />
       </div>
       <div>
-        <label className="block text-sm font-medium text-gray-400 mb-1.5">Room ID</label>
+        <label className="block text-sm font-semibold text-[var(--ink-soft)] mb-2 ml-1">Room code</label>
         <input
           type="text"
           value={roomId}
           onChange={(e) => setRoomId(e.target.value)}
           placeholder="e.g. general, tech, gaming"
-          className="w-full px-4 py-3 bg-gray-950 border border-gray-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all text-gray-100 placeholder:text-gray-600 text-[16px] sm:text-sm"
+          className="w-full px-5 py-3.5 field rounded-2xl text-[16px] sm:text-sm"
           required
         />
       </div>
+      <div>
+        <label className="block text-sm font-semibold text-[var(--ink-soft)] mb-2 ml-1 flex items-center gap-1.5">
+          <Lock className="w-3.5 h-3.5 text-[var(--purple)]" />
+          <span>Room password</span>
+        </label>
+        <div className="relative">
+          <input
+            type={showPassword ? "text" : "password"}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Enter room password"
+            className="w-full pl-5 pr-12 py-3.5 field rounded-2xl text-[16px] sm:text-sm"
+            required
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((prev) => !prev)}
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-[var(--muted)] hover:text-[var(--ink)] touch-manipulation"
+          >
+            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+          </button>
+        </div>
+        <p className="text-[11px] text-[var(--muted)] mt-1.5 ml-1">
+          First person in an empty room sets the password; others must match both room code and password.
+        </p>
+      </div>
       <button
         type="submit"
-        className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-medium rounded-xl transition-all mt-6 touch-manipulation shadow-lg shadow-indigo-600/20"
+        className="w-full flex items-center justify-center gap-2 py-3.5 px-4 btn-clay btn-pink text-base mt-7 touch-manipulation"
       >
         <LogIn className="w-5 h-5" />
         {buttonText}

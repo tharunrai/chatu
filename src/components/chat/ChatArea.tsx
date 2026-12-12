@@ -1,20 +1,30 @@
 import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { CornerUpLeft, X, ZoomIn, Eye } from "lucide-react";
-import { Message } from "@/types/chat";
+import { CornerUpLeft, X, ZoomIn, Eye, Phone, Video, PhoneOff, Lock } from "lucide-react";
+import { CallInfo, Message } from "@/types/chat";
 
 interface ChatAreaProps {
   messages: Message[];
   typingUsersCount: number;
+  currentUsername?: string;
+  activeCallId?: string | null;
   onReplyToMessage?: (message: Message) => void;
   onMarkViewOnceOpened?: (messageId: string) => void;
+  onAnswerCall?: (call: CallInfo) => void;
+  onDeclineCall?: (call: CallInfo) => void;
+  onEndCall?: () => void;
 }
 
 export default function ChatArea({
   messages,
   typingUsersCount,
+  currentUsername,
+  activeCallId,
   onReplyToMessage,
   onMarkViewOnceOpened,
+  onAnswerCall,
+  onDeclineCall,
+  onEndCall,
 }: ChatAreaProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const [activeLightboxMessage, setActiveLightboxMessage] = useState<{
@@ -40,7 +50,7 @@ export default function ChatArea({
         if (msg.username === "System") {
           return (
             <div key={msg.id} className="flex justify-center my-3 sm:my-4 w-full min-w-0">
-              <span className="text-xs text-gray-500 bg-gray-950/60 px-3 py-1 rounded-full border border-gray-800 max-w-[90%] text-center break-words [overflow-wrap:anywhere] [word-break:break-word]">
+              <span className="text-xs font-semibold text-[var(--ink-soft)] bg-[var(--clay-2)] px-4 py-1.5 rounded-full shadow-[0_3px_0_var(--ledge)] max-w-[90%] text-center break-words [overflow-wrap:anywhere] [word-break:break-word]">
                 {msg.text}
               </span>
             </div>
@@ -60,7 +70,7 @@ export default function ChatArea({
                   width={40}
                   height={40}
                   unoptimized
-                  className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-gray-800 border border-gray-700/80 object-cover"
+                  className="w-8 h-8 sm:w-10 sm:h-10 avatar [--ring:var(--rim)] object-cover"
                 />
               </div>
             )}
@@ -70,14 +80,14 @@ export default function ChatArea({
               }`}
             >
               <div className="flex items-center gap-1.5 sm:gap-2 mb-1 px-1 max-w-full min-w-0">
-                <span className="text-xs text-gray-500 truncate max-w-[120px]">{msg.username}</span>
-                {/* Dedicated Reply Button (Touch-optimized for mobile) */}
-                {onReplyToMessage && (
+                <span className="text-xs font-bold text-[var(--ink-soft)] truncate max-w-[120px]">{msg.username}</span>
+                {/* Dedicated Reply Button (hidden for private whispers to prevent accidental public quotes) */}
+                {onReplyToMessage && !msg.whisperTo && (
                   <button
                     type="button"
                     onClick={() => onReplyToMessage(msg)}
                     title="Reply to message"
-                    className="p-1 text-gray-500 hover:text-indigo-400 active:text-indigo-300 opacity-90 sm:opacity-0 group-hover:opacity-100 transition-opacity rounded-md hover:bg-gray-800/60 active:scale-90 touch-manipulation shrink-0"
+                    className="p-1 text-[var(--muted)] hover:text-[var(--purple)] opacity-90 sm:opacity-0 group-hover:opacity-100 transition-opacity rounded-lg active:scale-90 touch-manipulation shrink-0"
                   >
                     <CornerUpLeft className="w-3.5 h-3.5" />
                   </button>
@@ -85,33 +95,46 @@ export default function ChatArea({
               </div>
 
               <div
-                onDoubleClick={() => onReplyToMessage?.(msg)}
-                title="Double-click or tap arrow to reply"
-                className={`p-3 sm:p-3.5 rounded-2xl transition-all hover:brightness-110 active:scale-[0.99] max-w-full min-w-0 overflow-hidden ${
+                onDoubleClick={() => {
+                  if (!msg.whisperTo) onReplyToMessage?.(msg);
+                }}
+                title={msg.whisperTo ? "Private whisper" : "Double-click or tap arrow to reply"}
+                className={`p-3 sm:p-3.5 transition-transform hover:-translate-y-0.5 active:scale-[0.99] max-w-full min-w-0 overflow-hidden ${
                   msg.isSelf
-                    ? "bg-indigo-600 text-white rounded-tr-sm"
-                    : "bg-gray-800 text-gray-100 rounded-tl-sm border border-gray-700/50"
-                }`}
+                    ? "bubble-self"
+                    : "bubble-other"
+                } ${msg.whisperTo ? "ring-2 ring-[#ffc83d]/70" : ""}`}
               >
+                {/* Silent Whisper Badge */}
+                {msg.whisperTo && (
+                  <div className="mb-1.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/25 text-[#ffc83d] text-[10px] font-bold tracking-wide">
+                    <Lock className="w-3 h-3 shrink-0" />
+                    <span>
+                      {msg.isSelf
+                        ? `Whisper to @${msg.whisperTo}`
+                        : `Whisper from @${msg.username} (only you)`}
+                    </span>
+                  </div>
+                )}
                 {/* WhatsApp-Style Reply Box */}
                 {msg.replyTo && (
                   <div
                     className={`text-xs mb-2.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg border-l-[3.5px] text-left max-w-full min-w-0 overflow-hidden ${
                       msg.isSelf
-                        ? "bg-black/25 border-indigo-200 text-indigo-100"
-                        : "bg-gray-950/60 border-indigo-400 text-gray-300"
+                        ? "bg-[var(--clay-2)]/25 border-white text-white"
+                        : "bg-[var(--purple)]/10 border-[var(--purple)] text-[var(--ink)]"
                     }`}
                   >
                     <div className="flex items-center gap-1.5 mb-1">
-                      <CornerUpLeft className={`w-3 h-3 ${msg.isSelf ? "text-indigo-200" : "text-indigo-400"} shrink-0`} />
+                      <CornerUpLeft className={`w-3 h-3 ${msg.isSelf ? "text-white" : "text-[var(--purple)]"} shrink-0`} />
                       <span className={`font-semibold text-[11px] truncate tracking-wide ${
-                        msg.isSelf ? "text-indigo-100" : "text-indigo-400"
+                        msg.isSelf ? "text-white" : "text-[var(--purple)]"
                       }`}>
                         {msg.replyTo.username}
                       </span>
                     </div>
                     <p className={`text-xs leading-snug line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:break-word] ${
-                      msg.isSelf ? "text-indigo-100/90" : "text-gray-300"
+                      msg.isSelf ? "text-white/90" : "text-[var(--ink-body)]"
                     }`}>
                       {msg.replyTo.text || "📷 Photo"}
                     </p>
@@ -122,11 +145,11 @@ export default function ChatArea({
                 {msg.isViewOnce ? (
                   <div className="mb-2">
                     {msg.isOpened || !msg.imageUrl ? (
-                      <div className="flex items-center gap-2 px-3 py-2 bg-gray-950/60 border border-gray-800 rounded-xl text-gray-400 text-xs select-none">
-                        <span className="w-5 h-5 rounded-full bg-gray-800 border border-gray-700 flex items-center justify-center font-bold text-[10px] text-gray-400">
+                      <div className="flex items-center gap-2 px-3 py-2 bg-white/10 rounded-xl text-current opacity-70 text-xs select-none">
+                        <span className="w-5 h-5 rounded-full bg-[var(--clay-2)]/40 flex items-center justify-center font-bold text-[10px]">
                           1
                         </span>
-                        <span className="font-medium text-gray-400">Opened</span>
+                        <span className="font-semibold">Opened</span>
                       </div>
                     ) : (
                       <button
@@ -138,13 +161,13 @@ export default function ChatArea({
                             isViewOnce: true,
                           })
                         }
-                        className="flex items-center gap-2.5 px-3.5 py-2.5 bg-emerald-950/60 border border-emerald-500/40 hover:bg-emerald-900/60 rounded-xl text-emerald-300 text-xs font-semibold transition-all group/vo active:scale-95 shadow-lg shadow-emerald-950/40"
+                        className="flex items-center gap-2.5 px-3.5 py-2.5 btn-clay btn-mint !rounded-xl text-xs"
                       >
-                        <span className="w-5 h-5 rounded-full bg-emerald-500/20 border border-emerald-500/60 flex items-center justify-center font-bold text-[10px] text-emerald-300">
+                        <span className="w-5 h-5 rounded-full bg-[var(--clay-2)]/30 flex items-center justify-center font-bold text-[10px]">
                           1
                         </span>
                         <span className="flex items-center gap-1.5">
-                          <Eye className="w-3.5 h-3.5 text-emerald-400" /> Photo
+                          <Eye className="w-3.5 h-3.5" /> Photo
                         </span>
                       </button>
                     )}
@@ -152,7 +175,7 @@ export default function ChatArea({
                 ) : (
                   /* Standard Image Display */
                   msg.imageUrl && (
-                    <div className="mb-2 relative rounded-xl overflow-hidden group/img cursor-pointer bg-gray-950/40 border border-black/10">
+                    <div className="mb-2 relative rounded-xl overflow-hidden group/img cursor-pointer bg-black/20">
                       <div
                         className="relative max-h-72 w-full flex justify-center items-center overflow-hidden rounded-xl"
                         onClick={() =>
@@ -178,15 +201,109 @@ export default function ChatArea({
                   )
                 )}
 
+                {/* In-Chat Call Request Card */}
+                {msg.call && (
+                  <div className="mb-1.5 p-3 rounded-2xl bg-black/15 border border-white/15 min-w-[210px] sm:min-w-[250px] space-y-2.5">
+                    <div className="flex items-center gap-2.5">
+                      <div
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                          msg.call.status === "ringing" || msg.call.status === "active"
+                            ? "bg-[#4fe0b0]/20 text-[#4fe0b0]"
+                            : "bg-white/10 text-current opacity-70"
+                        }`}
+                      >
+                        {msg.call.callType === "video" ? (
+                          <Video className="w-4 h-4" />
+                        ) : (
+                          <Phone className="w-4 h-4" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold truncate">
+                          {msg.call.callType === "video" ? "Video Call Request" : "Voice Call Request"}
+                        </div>
+                        <div className="text-[11px] opacity-80 truncate">
+                          {msg.call.targetUser
+                            ? `Direct to @${msg.call.targetUser}`
+                            : "@all · Room call"}
+                          {" · "}
+                          {msg.call.status === "ringing" && "Ringing..."}
+                          {msg.call.status === "active" &&
+                            `In call${
+                              msg.call.participants?.length
+                                ? ` (${msg.call.participants.length})`
+                                : ""
+                            }`}
+                          {msg.call.status === "declined" && "Declined"}
+                          {msg.call.status === "ended" && "Ended"}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Call Action Buttons */}
+                    {activeCallId === msg.call.callId ? (
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <span className="text-[11px] font-bold text-[#4fe0b0]">
+                          Connected
+                        </span>
+                        {onEndCall && (
+                          <button
+                            type="button"
+                            onClick={onEndCall}
+                            className="px-3 py-1.5 text-xs font-bold btn-clay btn-coral !rounded-xl flex items-center gap-1.5 touch-manipulation"
+                          >
+                            <PhoneOff className="w-3.5 h-3.5" />
+                            <span>End Call</span>
+                          </button>
+                        )}
+                      </div>
+                    ) : (msg.call.status === "ringing" || msg.call.status === "active") &&
+                      !msg.isSelf &&
+                      (!msg.call.targetUser || msg.call.targetUser === currentUsername) ? (
+                      <div className="flex items-center gap-2 pt-1">
+                        {onAnswerCall && (
+                          <button
+                            type="button"
+                            onClick={() => onAnswerCall(msg.call!)}
+                            className="flex-1 px-3 py-1.5 text-xs font-bold btn-clay !rounded-xl flex items-center justify-center gap-1.5 touch-manipulation"
+                            style={{ "--c": "#27b887" } as React.CSSProperties}
+                          >
+                            {msg.call.callType === "video" ? (
+                              <Video className="w-3.5 h-3.5" />
+                            ) : (
+                              <Phone className="w-3.5 h-3.5" />
+                            )}
+                            <span>{msg.call.status === "active" ? "Join" : "Answer"}</span>
+                          </button>
+                        )}
+                        {msg.call.status === "ringing" && onDeclineCall && (
+                          <button
+                            type="button"
+                            onClick={() => onDeclineCall(msg.call!)}
+                            className="px-3 py-1.5 text-xs font-bold btn-clay btn-coral !rounded-xl flex items-center gap-1 touch-manipulation"
+                          >
+                            <PhoneOff className="w-3.5 h-3.5" />
+                            <span>Decline</span>
+                          </button>
+                        )}
+                      </div>
+                    ) : msg.isSelf && msg.call.status === "ringing" ? (
+                      <div className="text-[11px] opacity-75 font-medium">
+                        Waiting for answer...
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+
                 {/* Message Text Caption */}
-                {msg.text && (
+                {msg.text && !msg.call && (
                   <p className="text-sm leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] [word-break:break-word] max-w-full">
                     {msg.text}
                   </p>
                 )}
               </div>
 
-              <span className="text-[10px] text-gray-600 mt-1 mr-1">
+              <span className="text-[10px] font-semibold text-[var(--muted)] mt-1.5 mx-1">
                 {new Date(msg.timestamp).toLocaleTimeString([], {
                   hour: "2-digit",
                   minute: "2-digit",
@@ -201,7 +318,7 @@ export default function ChatArea({
                   width={40}
                   height={40}
                   unoptimized
-                  className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-indigo-950 border border-indigo-500/50 object-cover"
+                  className="w-8 h-8 sm:w-10 sm:h-10 avatar [--ring:var(--purple)] object-cover"
                 />
               </div>
             )}
@@ -214,13 +331,13 @@ export default function ChatArea({
       {/* Fullscreen Lightbox Modal */}
       {activeLightboxMessage && activeLightboxMessage.url && (
         <div
-          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 bg-[#120d24]/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
           onClick={handleCloseLightbox}
         >
           <button
             type="button"
             onClick={handleCloseLightbox}
-            className="absolute top-3 right-3 sm:top-4 sm:right-4 text-gray-400 hover:text-white p-2.5 sm:p-3 bg-gray-900/90 hover:bg-gray-800 rounded-full transition-colors z-50 flex items-center gap-1 text-xs active:scale-95 touch-manipulation"
+            className="absolute top-3 right-3 sm:top-4 sm:right-4 p-2.5 sm:p-3 btn-clay btn-coral !rounded-full z-50 flex items-center touch-manipulation"
             title="Close image"
           >
             <X className="w-5 h-5 sm:w-6 sm:h-6" />
@@ -233,7 +350,7 @@ export default function ChatArea({
             <img
               src={activeLightboxMessage.url}
               alt="Fullscreen shared view"
-              className="max-w-full max-h-[90vh] object-contain rounded-2xl shadow-2xl"
+              className="max-w-full max-h-[90vh] object-contain rounded-3xl shadow-[0_0_0_6px_var(--rim)]"
             />
           </div>
         </div>
