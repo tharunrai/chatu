@@ -76,6 +76,7 @@ export default function ChatApp() {
     remotePeers,
     isMuted,
     isCameraOff,
+    silentVcAllowed,
     callError,
     callDurationSeconds,
     clearCallError,
@@ -85,6 +86,7 @@ export default function ChatApp() {
     endCall,
     toggleMute,
     toggleCamera,
+    setSilentVcAllowed,
   } = useWebRTCCall({
     roomId: session?.roomId ?? "",
     password: session?.password ?? "",
@@ -224,6 +226,8 @@ export default function ChatApp() {
           typingUsers={typingUsers}
           isConnected={!!pusherClient}
           isInCall={Boolean(activeCall)}
+          silentVcAllowed={silentVcAllowed}
+          onToggleSilentVcAllowed={() => setSilentVcAllowed(!silentVcAllowed)}
           onStartCall={(callType) => startCall(callType, "@all")}
           onLeave={handleLeave}
         />
@@ -269,6 +273,8 @@ export default function ChatApp() {
           onSendWhisper={sendWhisper}
           onTyping={handleTyping}
           onStartCall={startCall}
+          onStartSilentVc={(target) => startCall("video", target, { isSilent: true })}
+          onSetSilentVcAllowed={setSilentVcAllowed}
           activeUsers={users}
           currentUsername={session?.username ?? ""}
           replyTo={replyTo}

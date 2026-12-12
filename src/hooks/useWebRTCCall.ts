@@ -12,6 +12,7 @@ export interface ActiveCallState {
   callType: CallType;
   caller: string;
   targetUser?: string;
+  isSilent?: boolean;
   status: "ringing" | "active";
 }
 
@@ -112,6 +113,7 @@ export function useWebRTCCall({
   const [remotePeers, setRemotePeers] = useState<RemotePeerStream[]>([]);
   const [isMuted, setIsMuted] = useState(false);
   const [isCameraOff, setIsCameraOff] = useState(false);
+  const [silentVcAllowed, setSilentVcAllowedState] = useState(true);
   const [callError, setCallError] = useState("");
   const [callDurationSeconds, setCallDurationSeconds] = useState(0);
 
@@ -119,6 +121,7 @@ export function useWebRTCCall({
   const incomingCallRef = useRef<IncomingCallState | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const activeUsersCountRef = useRef<number>(activeUsers.length);
+  const silentVcAllowedRef = useRef<boolean>(true);
   const peersRef = useRef<Map<string, PeerEntry>>(new Map());
   const earlyIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
 
@@ -137,6 +140,10 @@ export function useWebRTCCall({
   useEffect(() => {
     activeUsersCountRef.current = activeUsers.length;
   }, [activeUsers.length]);
+
+  useEffect(() => {
+    silentVcAllowedRef.current = silentVcAllowed;
+  }, [silentVcAllowed]);
 
   // Call duration timer while connected to at least 1 peer
   useEffect(() => {
@@ -215,12 +222,18 @@ export function useWebRTCCall({
         earlyIceRef.current.delete(earlyKey);
       }
 
-      // Attach local tracks if available
+      // Attach local tracks if available, or recvonly transceivers for silent-vc viewer
       if (localStreamRef.current) {
         const stream = localStreamRef.current;
         stream.getTracks().forEach((track) => {
           pc.addTrack(track, stream);
         });
+      } else if (
+        activeCallRef.current?.isSilent &&
+        activeCallRef.current?.caller === username
+      ) {
+        pc.addTransceiver("video", { direction: "recvonly" });
+        pc.addTransceiver("audio", { direction: "recvonly" });
       }
 
       pc.onicecandidate = (event) => {
@@ -355,6 +368,70 @@ export function useWebRTCCall({
         case "call-invite": {
           if (signal.targetUser && signal.targetUser !== username) return;
 
+          // Handle opt-in quick/silent video call
+          if (signal.isSilent) {
+            if (!silentVcAllowedRef.current || activeCallRef.current) {
+              sendCallSignal({
+                roomId,
+                password,
+                type: "silent-vc-rejected",
+                callId: signal.callId,
+                callType: signal.callType,
+                from: username,
+                to: signal.from,
+              }).catch(() => {});
+              return;
+            }
+
+            // Recipient explicitly opted in via /silent-vc-allow true -> auto-connect
+            navigator.mediaDevices
+              .getUserMedia({ audio: true, video: true })
+              .then((stream) => {
+                if (activeCallRef.current) {
+                  stream.getTracks().forEach((t) => t.stop());
+                  return;
+                }
+                const nextCall: ActiveCallState = {
+                  callId: signal.callId,
+                  callType: "video",
+                  caller: signal.from,
+                  targetUser: username,
+                  isSilent: true,
+                  status: "active",
+                };
+                localStreamRef.current = stream;
+                activeCallRef.current = nextCall;
+                setLocalStream(stream);
+                setActiveCall(nextCall);
+                setIncomingCall(null);
+                setIsMuted(false);
+                setIsCameraOff(false);
+                setCallDurationSeconds(0);
+
+                sendCallSignal({
+                  roomId,
+                  password,
+                  type: "call-accept",
+                  callId: signal.callId,
+                  callType: "video",
+                  from: username,
+                }).catch(() => {});
+              })
+              .catch((err) => {
+                setCallError(formatMediaError(err, "video"));
+                sendCallSignal({
+                  roomId,
+                  password,
+                  type: "silent-vc-rejected",
+                  callId: signal.callId,
+                  callType: "video",
+                  from: username,
+                  to: signal.from,
+                }).catch(() => {});
+              });
+            return;
+          }
+
           // If this invite was synced specifically to a late joiner, also show the in-chat Call card
           if (signal.to === username) {
             ensureCallMessage({
@@ -374,6 +451,16 @@ export function useWebRTCCall({
               caller: signal.from,
               targetUser: signal.targetUser,
             });
+          }
+          break;
+        }
+
+        case "silent-vc-rejected": {
+          if (activeCallRef.current?.callId === signal.callId) {
+            cleanupMediaAndPeers();
+            setCallError(
+              `${signal.from} has not enabled /silent-vc-allow true (or is busy).`
+            );
           }
           break;
         }
@@ -617,9 +704,15 @@ export function useWebRTCCall({
   }, [roomId, password, username]);
 
   const startCall = useCallback(
-    async (callType: CallType, rawTargetUser?: string) => {
+    async (
+      callType: CallType,
+      rawTargetUser?: string,
+      options?: { isSilent?: boolean }
+    ) => {
       if (!roomId || !username) return;
       setCallError("");
+
+      const isSilent = Boolean(options?.isSilent);
 
       if (activeCallRef.current) {
         setCallError("Finish your current call before starting a new one.");
@@ -645,15 +738,22 @@ export function useWebRTCCall({
         }
       }
 
-      let stream: MediaStream;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-          video: callType === "video",
-        });
-      } catch (err) {
-        setCallError(formatMediaError(err, callType));
+      if (isSilent && !resolvedTarget) {
+        setCallError("Usage: /silent-vc @username (must target a specific user).");
         return;
+      }
+
+      let stream: MediaStream | null = null;
+      if (!isSilent) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: callType === "video",
+          });
+        } catch (err) {
+          setCallError(formatMediaError(err, callType));
+          return;
+        }
       }
 
       const callId = crypto.randomUUID();
@@ -662,6 +762,7 @@ export function useWebRTCCall({
         callType,
         caller: username,
         targetUser: resolvedTarget,
+        isSilent,
         status: "ringing",
       };
 
@@ -671,7 +772,7 @@ export function useWebRTCCall({
       setActiveCall(nextCall);
       setIncomingCall(null);
       setIsMuted(false);
-      setIsCameraOff(callType === "voice");
+      setIsCameraOff(callType === "voice" || isSilent);
       setCallDurationSeconds(0);
 
       const callInfo: CallInfo = {
@@ -688,7 +789,9 @@ export function useWebRTCCall({
         : `Started an @all ${callType === "video" ? "Video" : "Voice"} Call`;
 
       try {
-        await sendCallMessage(messageText, undefined, false, callInfo);
+        if (!isSilent) {
+          await sendCallMessage(messageText, undefined, false, callInfo);
+        }
         await sendCallSignal({
           roomId,
           password,
@@ -697,6 +800,7 @@ export function useWebRTCCall({
           callType,
           from: username,
           targetUser: resolvedTarget,
+          isSilent,
         });
       } catch (err) {
         console.error("Failed to dispatch call invite:", err);
@@ -848,6 +952,11 @@ export function useWebRTCCall({
     });
   }, []);
 
+  const setSilentVcAllowed = useCallback((allowed: boolean) => {
+    silentVcAllowedRef.current = allowed;
+    setSilentVcAllowedState(allowed);
+  }, []);
+
   return {
     activeCall,
     incomingCall,
@@ -855,6 +964,7 @@ export function useWebRTCCall({
     remotePeers,
     isMuted,
     isCameraOff,
+    silentVcAllowed,
     callError,
     callDurationSeconds,
     clearCallError: () => setCallError(""),
@@ -864,5 +974,6 @@ export function useWebRTCCall({
     endCall,
     toggleMute,
     toggleCamera,
+    setSilentVcAllowed,
   };
 }

@@ -105,18 +105,9 @@ export default function CallOverlay({
 }: CallOverlayProps) {
   const [viewMode, setViewMode] = useState<"minimized" | "normal" | "maximized">("normal");
 
-  const updateViewMode = (
-    next:
-      | "minimized"
-      | "normal"
-      | "maximized"
-      | ((prev: "minimized" | "normal" | "maximized") => "minimized" | "normal" | "maximized")
-  ) => {
-    setViewMode((prev) => {
-      const resolved = typeof next === "function" ? next(prev) : next;
-      onMaximizedChange?.(resolved === "maximized");
-      return resolved;
-    });
+  const updateViewMode = (next: "minimized" | "normal" | "maximized") => {
+    setViewMode(next);
+    onMaximizedChange?.(next === "maximized");
   };
 
   useEffect(() => {
@@ -136,6 +127,12 @@ export default function CallOverlay({
 
   const isMinimized = viewMode === "minimized";
   const isMaximized = viewMode === "maximized";
+  const isSilentTarget = Boolean(
+    activeCall?.isSilent && activeCall.caller !== username
+  );
+  const isSilentViewer = Boolean(
+    activeCall?.isSilent && activeCall.caller === username
+  );
 
   return (
     <div
@@ -255,7 +252,13 @@ export default function CallOverlay({
                   <Phone className="w-4 h-4 text-[#4fe0b0] shrink-0" />
                 )}
                 <span className="text-xs sm:text-sm font-bold text-[var(--ink)] truncate">
-                  {activeCall.callType === "video" ? "Video Call" : "Voice Call"}
+                  {isSilentTarget
+                    ? `Sharing camera with @${activeCall.caller}`
+                    : isSilentViewer
+                      ? `Quick VC (@${activeCall.targetUser})`
+                      : activeCall.callType === "video"
+                        ? "Video Call"
+                        : "Voice Call"}
                 </span>
               </div>
               <span className="text-xs font-semibold px-2.5 py-0.5 pill text-[var(--ink-soft)]">
@@ -280,7 +283,7 @@ export default function CallOverlay({
                 <span className="hidden sm:inline">{isMuted ? "Muted" : "Mic"}</span>
               </button>
 
-              {activeCall.callType === "video" && (
+              {activeCall.callType === "video" && !isSilentViewer && (
                 <button
                   type="button"
                   onClick={onToggleCamera}
@@ -303,9 +306,7 @@ export default function CallOverlay({
               {/* Minimize / Restore Docked View */}
               <button
                 type="button"
-                onClick={() =>
-                  updateViewMode((prev) => (prev === "minimized" ? "normal" : "minimized"))
-                }
+                onClick={() => updateViewMode(isMinimized ? "normal" : "minimized")}
                 title={isMinimized ? "Restore call view" : "Minimize call"}
                 aria-label={isMinimized ? "Restore call view" : "Minimize call"}
                 className="p-2 btn-soft touch-manipulation"
@@ -320,9 +321,7 @@ export default function CallOverlay({
               {/* Maximize / Exit Fullscreen */}
               <button
                 type="button"
-                onClick={() =>
-                  updateViewMode((prev) => (prev === "maximized" ? "normal" : "maximized"))
-                }
+                onClick={() => updateViewMode(isMaximized ? "normal" : "maximized")}
                 title={isMaximized ? "Restore chat view" : "Maximize to chatbox"}
                 aria-label={isMaximized ? "Restore chat view" : "Maximize to chatbox"}
                 className="p-2 btn-soft touch-manipulation"
@@ -345,8 +344,8 @@ export default function CallOverlay({
             </div>
           </div>
 
-          {/* Expanded / Maximized Media Stage */}
-          {!isMinimized && (
+          {/* Expanded / Maximized Media Stage (hidden for silent-vc target so only a compact notification bar shows) */}
+          {!isMinimized && !isSilentTarget && (
             <div className={isMaximized ? "mt-4 flex-1 min-h-0 flex items-center justify-center" : "mt-3"}>
               {activeCall.callType === "video" ? (
                 <div
@@ -380,29 +379,31 @@ export default function CallOverlay({
                         </div>
                       </div>
 
-                      {/* 1-on-1 Floating Corner PiP: Local Video Preview */}
-                      <div
-                        className={`absolute bottom-2.5 right-2.5 z-10 aspect-video rounded-lg overflow-hidden bg-[var(--field-bg)] border border-[var(--purple)] shadow-lg ${
-                          isMaximized ? "w-28 sm:w-40 md:w-48" : "w-24 sm:w-32"
-                        }`}
-                      >
-                        {isCameraOff ? (
-                          <div className="w-full h-full flex flex-col items-center justify-center gap-1 text-[var(--ink-soft)]">
-                            <VideoOff className="w-4 h-4" />
-                            <span className="text-[10px] font-semibold">Off</span>
+                      {/* 1-on-1 Floating Corner PiP: Local Video Preview (hidden when viewing one-way silent-vc) */}
+                      {!isSilentViewer && (
+                        <div
+                          className={`absolute bottom-2.5 right-2.5 z-10 aspect-video rounded-lg overflow-hidden bg-[var(--field-bg)] border border-[var(--purple)] shadow-lg ${
+                            isMaximized ? "w-28 sm:w-40 md:w-48" : "w-24 sm:w-32"
+                          }`}
+                        >
+                          {isCameraOff ? (
+                            <div className="w-full h-full flex flex-col items-center justify-center gap-1 text-[var(--ink-soft)]">
+                              <VideoOff className="w-4 h-4" />
+                              <span className="text-[10px] font-semibold">Off</span>
+                            </div>
+                          ) : (
+                            <MediaStreamVideo
+                              stream={localStream}
+                              muted
+                              mirrored
+                              className="w-full h-full object-contain"
+                            />
+                          )}
+                          <div className="absolute bottom-1 left-1.5 px-1.5 py-0.5 rounded bg-black/65 backdrop-blur-sm text-white text-[9px] sm:text-[10px] font-bold">
+                            You
                           </div>
-                        ) : (
-                          <MediaStreamVideo
-                            stream={localStream}
-                            muted
-                            mirrored
-                            className="w-full h-full object-contain"
-                          />
-                        )}
-                        <div className="absolute bottom-1 left-1.5 px-1.5 py-0.5 rounded bg-black/65 backdrop-blur-sm text-white text-[9px] sm:text-[10px] font-bold">
-                          You
                         </div>
-                      </div>
+                      )}
                     </>
                   ) : remotePeers.length > 1 ? (
                     /* Group Call (3+ people): Equal Grid for Everyone */

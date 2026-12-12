@@ -11,6 +11,8 @@ interface ChatHeaderProps {
   typingUsers: Set<string>;
   isConnected: boolean;
   isInCall?: boolean;
+  silentVcAllowed?: boolean;
+  onToggleSilentVcAllowed?: () => void;
   onStartCall?: (callType: CallType) => void;
   onLeave: () => void;
 }
@@ -22,6 +24,8 @@ export default function ChatHeader({
   typingUsers,
   isConnected,
   isInCall,
+  silentVcAllowed,
+  onToggleSilentVcAllowed,
   onStartCall,
   onLeave,
 }: ChatHeaderProps) {
@@ -90,6 +94,18 @@ export default function ChatHeader({
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3">
+        {silentVcAllowed && (
+          <button
+            type="button"
+            onClick={onToggleSilentVcAllowed}
+            title="Auto-VC is enabled (/silent-vc-allow true). Click to disable."
+            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold pill text-[#10b981] border-[#10b981]/40 touch-manipulation"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-[#10b981]" />
+            <span>Auto-VC On</span>
+          </button>
+        )}
+
         {/* Voice & Video Call Triggers */}
         {onStartCall && (
           <div className="flex items-center gap-1.5">
