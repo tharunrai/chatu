@@ -17,6 +17,7 @@ export type WebRTCSignalType =
   | "call-decline"
   | "call-end"
   | "call-sync-request"
+  | "silent-vc-rejected"
   | "webrtc-offer"
   | "webrtc-answer"
   | "webrtc-ice";
@@ -28,6 +29,7 @@ export interface WebRTCSignalEvent {
   from: string;
   to?: string;
   targetUser?: string;
+  isSilent?: boolean;
   callStatus?: CallStatus;
   participants?: string[];
   sdp?: RTCSessionDescriptionInit;

@@ -19,6 +19,8 @@ interface ChatInputProps {
   onSendWhisper?: (targetUser: string, text: string) => void;
   onTyping: (isTyping: boolean) => void;
   onStartCall?: (callType: CallType, targetUser?: string) => void;
+  onStartSilentVc?: (targetUser: string) => void;
+  onSetSilentVcAllowed?: (allowed: boolean) => void;
   activeUsers?: string[];
   currentUsername?: string;
   replyTo?: Message | null;
@@ -26,7 +28,7 @@ interface ChatInputProps {
 }
 
 interface CliCommand {
-  command: "/video-call" | "/voice-call" | "/whisper";
+  command: "/video-call" | "/voice-call" | "/whisper" | "/silent-vc" | "/silent-vc-allow";
   callType?: CallType;
   label: string;
   description: string;
@@ -50,6 +52,17 @@ const CLI_COMMANDS: CliCommand[] = [
     label: "/whisper @user <message>",
     description: "Silently send a private message only @user can see",
   },
+  {
+    command: "/silent-vc",
+    callType: "video",
+    label: "/silent-vc @user",
+    description: "Auto-connect video call if @user enabled /silent-vc-allow true",
+  },
+  {
+    command: "/silent-vc-allow",
+    label: "/silent-vc-allow <true|false>",
+    description: "Opt in or out of auto-answering incoming /silent-vc calls",
+  },
 ];
 
 import { compressImage } from "@/services/mediaService";
@@ -58,6 +71,8 @@ export default function ChatInput({
   onSendWhisper,
   onTyping,
   onStartCall,
+  onStartSilentVc,
+  onSetSilentVcAllowed,
   activeUsers = [],
   currentUsername,
   replyTo,
@@ -167,9 +182,11 @@ export default function ChatInput({
 
   const peerSuggestions =
     isCommandMode && hasSpaceAfterCmd && exactCliCommand && !hasMessageAfterTarget
-      ? (exactCliCommand.command === "/whisper"
-          ? activeUsers.filter((u) => u !== currentUsername)
-          : ["all", ...activeUsers.filter((u) => u !== currentUsername)]
+      ? (exactCliCommand.command === "/silent-vc-allow"
+          ? ["true", "false"]
+          : exactCliCommand.command === "/whisper" || exactCliCommand.command === "/silent-vc"
+            ? activeUsers.filter((u) => u !== currentUsername)
+            : ["all", ...activeUsers.filter((u) => u !== currentUsername)]
         ).filter((u) => u.toLowerCase().includes(typedArg))
       : [];
 
@@ -184,12 +201,26 @@ export default function ChatInput({
       const matched = CLI_COMMANDS.find((c) => c.command === cmdName);
       if (!matched) {
         setInputError(
-          `Unknown command "${parts[0]}". Try /video-call, /voice-call, or /whisper.`
+          `Unknown command "${parts[0]}". Try /video-call, /voice-call, /whisper, or /silent-vc.`
         );
         return true;
       }
 
-      if (matched.command === "/whisper") {
+      if (matched.command === "/silent-vc-allow") {
+        const arg = parts[1]?.toLowerCase();
+        if (arg !== "true" && arg !== "false") {
+          setInputError("Usage: /silent-vc-allow true  (or false)");
+          return true;
+        }
+        onSetSilentVcAllowed?.(arg === "true");
+      } else if (matched.command === "/silent-vc") {
+        const rawTarget = parts[1]?.replace(/^@/, "").trim();
+        if (!rawTarget) {
+          setInputError("Usage: /silent-vc @username");
+          return true;
+        }
+        onStartSilentVc?.(rawTarget);
+      } else if (matched.command === "/whisper") {
         const whisperMatch = clean.match(/^\/whisper\s+(\S+)(?:\s+([\s\S]+))?$/i);
         const rawTarget = whisperMatch?.[1]?.replace(/^@/, "").trim();
         const whisperText = whisperMatch?.[2]?.trim();
@@ -231,7 +262,15 @@ export default function ChatInput({
       }
       return true;
     },
-    [activeUsers, currentUsername, onSendWhisper, onStartCall, onTyping]
+    [
+      activeUsers,
+      currentUsername,
+      onSendWhisper,
+      onStartCall,
+      onStartSilentVc,
+      onSetSilentVcAllowed,
+      onTyping,
+    ]
   );
 
   const applyCommandSuggestion = (cmd: CliCommand) => {
@@ -249,7 +288,11 @@ export default function ChatInput({
       inputRef.current?.focus();
       return;
     }
-    if (exactCliCommand.callType && onStartCall) {
+    if (exactCliCommand.command === "/silent-vc-allow") {
+      onSetSilentVcAllowed?.(peerUsername === "true");
+    } else if (exactCliCommand.command === "/silent-vc") {
+      onStartSilentVc?.(peerUsername);
+    } else if (exactCliCommand.callType && onStartCall) {
       onStartCall(exactCliCommand.callType, peerUsername);
     }
     setInputText("");
@@ -436,9 +479,11 @@ export default function ChatInput({
               <Terminal className="w-3 h-3 text-[var(--purple)]" />
               {matchingCommands.length > 0
                 ? "CLI Commands"
-                : exactCliCommand?.command === "/whisper"
-                  ? "Whisper Target (@user)"
-                  : `Direct Call Target (${exactCliCommand?.command})`}
+                : exactCliCommand?.command === "/silent-vc-allow"
+                  ? "Auto-Accept /silent-vc"
+                  : exactCliCommand?.command === "/whisper"
+                    ? "Whisper Target (@user)"
+                    : `Direct Call Target (${exactCliCommand?.command})`}
             </span>
             <span>Tab / Enter</span>
           </div>
@@ -486,14 +531,20 @@ export default function ChatInput({
                   }`}
                 >
                   <span className="text-xs font-bold font-mono text-[var(--ink)]">
-                    @{peer}
+                    {exactCliCommand?.command === "/silent-vc-allow" ? peer : `@${peer}`}
                   </span>
                   <span className="text-[11px] text-[var(--ink-soft)]">
-                    {exactCliCommand?.command === "/whisper"
-                      ? "Whisper privately"
-                      : peer === "all"
-                        ? `Room ${exactCliCommand?.callType} call · notifies new joiners`
-                        : `Send direct ${exactCliCommand?.callType} call`}
+                    {exactCliCommand?.command === "/silent-vc-allow"
+                      ? peer === "true"
+                        ? "Allow /silent-vc auto-connect"
+                        : "Disable /silent-vc auto-connect"
+                      : exactCliCommand?.command === "/whisper"
+                        ? "Whisper privately"
+                        : exactCliCommand?.command === "/silent-vc"
+                          ? "Quick auto-connect video call"
+                          : peer === "all"
+                            ? `Room ${exactCliCommand?.callType} call · notifies new joiners`
+                            : `Send direct ${exactCliCommand?.callType} call`}
                   </span>
                 </button>
               ))}
